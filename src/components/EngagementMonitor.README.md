@@ -7,7 +7,7 @@ This project includes an on-device engagement prediction system using ONNX Runti
 The engagement monitor uses:
 - MediaPipe Face Mesh for facial landmark detection
 - ONNX Runtime Web for running the engagement prediction model
-- Pre-trained models for engagement prediction. Choose one under *My Account → AI Model Settings*; they are listed in `src/config/modelConfig.js`
+- Pre-trained models for engagement prediction. Choose one under *My account → Engagement model*; they are listed in `src/config/modelConfig.js`
 
 ## How It Works
 
@@ -35,7 +35,7 @@ If you encounter issues:
 1. Check browser console for detailed error messages
 2. Ensure the ONNX model file is in the correct location
 3. Make sure your browser supports WebAssembly
-4. Use "Retry" ("Try again" on a video page) to restart the camera, or "Reload" in the model settings
+4. Use "Try again" to restart the camera, or "Reload" in the model settings
 
 ## Privacy Benefits
 

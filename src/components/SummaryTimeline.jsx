@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { formatClock, parseTimestamp } from '../offline/content';
+import { ChevronDown } from 'lucide-react';
+import { countOf, formatClock, parseTimestamp } from '../offline/content';
 import useScrollToActive from '../hooks/useScrollToActive';
-import '../styles/SummaryTimeline.css';
 
 const contains = (item, time) => time >= item.start && time < item.end;
 
@@ -17,7 +17,7 @@ const toSubjects = (summary) => (summary?.summary.Subject || []).map((subject) =
   })),
 }));
 
-const SummaryTimeline = ({ summary, currentTime, language, height, onSeek }) => {
+const SummaryTimeline = ({ summary, currentTime, language, onSeek }) => {
   const subjects = useMemo(() => toSubjects(summary), [summary]);
   const currentIndex = subjects.findIndex((subject) => contains(subject, currentTime));
   const nextIndex = subjects.findIndex((subject) => subject.start > currentTime);
@@ -28,64 +28,50 @@ const SummaryTimeline = ({ summary, currentTime, language, height, onSeek }) => 
     if (currentIndex !== -1) setOpenIndex(currentIndex); // follow the video
   }, [currentIndex]);
 
-  const classFor = (subject, index) => {
-    let state = '';
-    if (index === currentIndex) state = 'current-subject';
-    else if (currentIndex === -1 && index === nextIndex) state = 'next-subject';
-    else if (subject.end <= currentTime) state = 'past-subject';
-    return `subject-item ${state} ${index === openIndex ? 'expanded' : ''}`;
+  const stateOf = (subject, index) => {
+    if (index === currentIndex) return 'current';
+    if (currentIndex === -1 && index === nextIndex) return 'next';
+    return subject.end <= currentTime ? 'past' : '';
   };
 
+  if (subjects.length === 0) return <p className="timeline-status">There is no summary for this video.</p>;
   return (
-    <div
-      className={`timeline-container summary-timeline ${language === 'Hebrew' ? 'rtl-timeline' : ''}`}
-      ref={containerRef}
-      style={{ height }}
-      dir={language === 'Hebrew' ? 'rtl' : 'ltr'}
-    >
-      <h3 className="timeline-header">{language} Summary Timeline</h3>
-      {subjects.length === 0 ? (
-        <p className="no-subjects">There is no {language} summary for this video.</p>
-      ) : (
-        <div className="timeline-stats">{subjects.length} subjects available</div>
-      )}
-      {subjects.map((subject, index) => (
-        <div key={`${index}-${subject.start}`} data-index={index} className={classFor(subject, index)}>
-          <div
-            className="subject-header"
-            onClick={() => setOpenIndex(openIndex === index ? -1 : index)}
-            title="Click to expand/collapse this subject"
-          >
-            <span className="subject-time">[{formatClock(subject.start)} - {formatClock(subject.end)}]</span>
-            <span className="subject-title">{subject.title}</span>
-            <span className={`expand-icon ${index === openIndex ? 'expanded' : ''}`}>▼</span>
+    <>
+      <p className="timeline-status">{countOf(subjects.length, 'part')}</p>
+      <div className="timeline-list" ref={containerRef} dir={language === 'Hebrew' ? 'rtl' : 'ltr'}>
+        {subjects.map((subject, index) => (
+          <div key={`${index}-${subject.start}`} data-index={index}>
+            <button
+              type="button"
+              className={`timeline-item ${stateOf(subject, index)}`}
+              onClick={() => setOpenIndex(openIndex === index ? -1 : index)}
+              aria-expanded={index === openIndex}
+            >
+              <span className="time">{formatClock(subject.start)}</span>
+              <span>{subject.title}</span>
+              <ChevronDown aria-hidden />
+            </button>
+            {index === openIndex && (
+              <div className="timeline-details">
+                <p>{subject.overview}</p>
+                {subject.points.map((point, pointIndex) => (
+                  <button
+                    key={pointIndex}
+                    type="button"
+                    className={`timeline-item ${contains(point, currentTime) ? 'current' : ''}`}
+                    onClick={() => onSeek(point.start)}
+                    title={`Go to ${formatClock(point.start)}`}
+                  >
+                    <span className="time">{formatClock(point.start)}</span>
+                    <span>{point.text}</span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          {index === openIndex && (
-            <div className="subject-details">
-              <div className="subject-overall-summary"><p>{subject.overview}</p></div>
-              {subject.points.length > 0 && (
-                <div className="sub-summaries">
-                  <h4>Detailed Summaries</h4>
-                  {subject.points.map((point, pointIndex) => (
-                    <div
-                      key={pointIndex}
-                      className={`sub-summary-item ${contains(point, currentTime) ? 'current-sub-summary' : ''}`}
-                      onClick={() => onSeek(point.start)}
-                      title={`Go to ${formatClock(point.start)}`}
-                    >
-                      <span className="sub-summary-time">
-                        [{formatClock(point.start)} - {formatClock(point.end)}]
-                      </span>
-                      <span className="sub-summary-text">{point.text}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   );
 };
 

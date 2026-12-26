@@ -1,7 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import YouTube from 'react-youtube';
-import '../styles/VideoPlayer.css';
-import '../styles/TimelineControls.css';
 import { formatClock, parseTimestamp } from '../offline/content';
 import { CENTER, createGazeMonitor, estimateGaze } from '../offline/engagement';
 import { pickQuestion, shuffledAnswers } from '../offline/questions';
@@ -12,19 +10,24 @@ import { fetchQuestions, fetchVideoSummary } from '../services/contentService';
 import { getSettings, saveSettings } from '../services/profileService';
 import useEngagement from '../hooks/useEngagement';
 import usePlaybackProgress from '../hooks/usePlaybackProgress';
+import AttentionControls from './AttentionControls';
+import LanguagePicker from './LanguagePicker';
 import { DecisionModal, QuestionModal } from './QuestionModals';
 import QuestionTimeline from './QuestionTimeline';
+import Segmented from './Segmented';
 import SummaryTimeline from './SummaryTimeline';
-import VideoPlayerStatus from './VideoPlayerStatus';
-import VideoPlayerDebugTools from './VideoPlayerDebugTools';
 
 const FocusChart = lazy(() => import('./FocusChart')); // chart.js is large
 
-const PLAYER_HEIGHT = 390;
 const PLAYING = 1;
 const PAUSED = 2;
 const ENDED = 0;
 const LOAD_TIMEOUT_MS = 12000;
+
+const TIMELINES = [
+  { id: 'question', label: 'Questions' },
+  { id: 'summary', label: 'Summary' },
+];
 
 const PLAYER_ERRORS = {
   100: 'This video was removed or is private.',
@@ -158,8 +161,6 @@ function VideoPlayer({ video, startAt = null }) {
   }, []);
 
   const playerOptions = useMemo(() => ({
-    width: '640',
-    height: String(PLAYER_HEIGHT),
     playerVars: {
       autoplay: 1, controls: 1, start: Math.floor(startTime), origin: window.location.origin,
     },
@@ -182,7 +183,7 @@ function VideoPlayer({ video, startAt = null }) {
       sync();
       setIsPlaying(false);
       if (state === ENDED) setPauseStatus('Finished');
-      else setPauseStatus(wasInterrupted.current ? 'Paused (Not Engaged)' : 'Paused Manually');
+      else setPauseStatus(wasInterrupted.current ? 'Paused for a question' : 'Paused');
     }
   };
 
@@ -223,31 +224,30 @@ function VideoPlayer({ video, startAt = null }) {
   };
 
   const hasContent = (lang) => questions[lang].length > 0 || summaries[lang] !== null;
-  const toggleTimelineType = () =>
-    setTimelineType((type) => (type === 'question' ? 'summary' : 'question'));
 
   return (
-    <div className="video-player-layout">
-      <div className="video-section">
-        <YouTube
-          videoId={videoId}
-          className="video-frame"
-          opts={playerOptions}
-          onReady={handleReady}
-          onStateChange={handleStateChange}
-          onError={({ data }) => setPlayerProblem(PLAYER_ERRORS[data] || 'YouTube could not play this video.')}
-        />
+    <div className={`player ${showTimeline ? 'with-timeline' : ''}`}>
+      <div className="player-video">
+        <div className="video-frame">
+          <YouTube
+            videoId={videoId}
+            opts={playerOptions}
+            onReady={handleReady}
+            onStateChange={handleStateChange}
+            onError={({ data }) => setPlayerProblem(PLAYER_ERRORS[data] || 'YouTube could not play this video.')}
+          />
+        </div>
 
         {playerProblem && (
-          <p className="player-notice problem" role="alert">
-            {playerProblem}{' '}
+          <p className="notice problem" role="alert">
+            {playerProblem}
             <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">
               Open on YouTube
             </a>
           </p>
         )}
         {showResumeNotice && !playerProblem && (
-          <p className="player-notice">
+          <p className="notice">
             Resumed from {formatClock(startTime)}
             <button type="button" onClick={() => { seekTo(0); setShowResumeNotice(false); }}>
               Start over
@@ -255,48 +255,71 @@ function VideoPlayer({ video, startAt = null }) {
           </p>
         )}
         {settings.attention !== 'off' && engagement.camera.state === 'error' && (
-          <p className="player-notice problem">
+          <p className="notice problem">
             Attention tracking is off: {engagement.camera.message}.
             <button type="button" onClick={engagement.retry}>Try again</button>
           </p>
         )}
+      </div>
 
-        <VideoPlayerStatus
+      {showTimeline && (
+        <aside className="timeline" aria-label="Questions and summary">
+          <div className="timeline-header">
+            <Segmented label="Show" options={TIMELINES} value={timelineType} onChange={setTimelineType} />
+            <LanguagePicker value={language} onChange={setLanguage} has={hasContent} />
+          </div>
+          {timelineType === 'question' ? (
+            <QuestionTimeline
+              questions={questions[language]}
+              answeredIds={answeredIds}
+              currentTime={currentTime}
+              language={language}
+              onSeek={seekTo}
+            />
+          ) : (
+            <SummaryTimeline
+              summary={summaries[language]}
+              currentTime={currentTime}
+              language={language}
+              onSeek={seekTo}
+            />
+          )}
+        </aside>
+      )}
+
+      <div className="player-controls">
+        <AttentionControls
           pauseStatus={pauseStatus}
           settings={settings}
           onSettingsChange={changeSettings}
           gaze={gaze}
           engagement={engagement}
-        />
-        <VideoPlayerDebugTools
-          sensitivity={settings.sensitivity}
-          onSensitivityChange={(sensitivity) => changeSettings({ sensitivity })}
-          onTrigger={askQuestion}
-          onResetAnswers={() => { resetAnswered(videoId); setAnsweredIds([]); }}
-          shownChart={chart?.type}
-          onToggleChart={toggleChart}
-          showTimeline={showTimeline}
-          onToggleTimeline={() => setShowTimeline((shown) => !shown)}
-          timelineType={timelineType}
-          onToggleTimelineType={toggleTimelineType}
-        />
+        >
+          <button
+            type="button"
+            className="button small"
+            onClick={() => { resetAnswered(videoId); setAnsweredIds([]); }}
+            disabled={!answeredIds.length}
+          >
+            Reset answered questions ({answeredIds.length})
+          </button>
+        </AttentionControls>
 
-        <div className="language-options">
-          {['Hebrew', 'English'].map((lang) => (
-            <button
-              key={lang}
-              type="button"
-              className={`lang-btn ${language === lang ? 'active' : ''}`}
-              onClick={() => setLanguage(lang)}
-              disabled={!hasContent(lang)}
-            >
-              {lang} {hasContent(lang) ? '✓' : '❌'}
-            </button>
-          ))}
+        <div className="button-row">
+          <button type="button" className="button" onClick={askQuestion}>Ask me a question now</button>
+          <button type="button" className="button" onClick={() => toggleChart('latest')}>
+            {chart?.type === 'latest' ? 'Hide focus chart' : 'Focus chart'}
+          </button>
+          <button type="button" className="button" onClick={() => toggleChart('all')}>
+            {chart?.type === 'all' ? 'Hide comparison' : 'Compare with earlier sessions'}
+          </button>
+          <button type="button" className="button quiet" onClick={() => setShowTimeline(!showTimeline)}>
+            {showTimeline ? 'Hide timeline' : 'Show timeline'}
+          </button>
         </div>
 
         {chart && (
-          <Suspense fallback={<p className="player-notice">Loading chart…</p>}>
+          <Suspense fallback={<p className="notice">Loading chart</p>}>
             <FocusChart
               sessions={chart.sessions}
               durationSeconds={parseTimestamp(video.length)}
@@ -305,34 +328,6 @@ function VideoPlayer({ video, startAt = null }) {
           </Suspense>
         )}
       </div>
-
-      {showTimeline && (
-        <div className="timeline-section">
-          <div className="timeline-controls">
-            <button type="button" className="timeline-toggle-button" onClick={toggleTimelineType}>
-              {timelineType === 'question' ? 'Switch to Summary' : 'Switch to Questions'}
-            </button>
-          </div>
-          {timelineType === 'question' ? (
-            <QuestionTimeline
-              questions={questions[language]}
-              answeredIds={answeredIds}
-              currentTime={currentTime}
-              language={language}
-              height={PLAYER_HEIGHT}
-              onSeek={seekTo}
-            />
-          ) : (
-            <SummaryTimeline
-              summary={summaries[language]}
-              currentTime={currentTime}
-              language={language}
-              height={PLAYER_HEIGHT}
-              onSeek={seekTo}
-            />
-          )}
-        </div>
-      )}
 
       <video ref={webcamRef} style={{ display: 'none' }} playsInline muted />
 

@@ -3,11 +3,10 @@ import YouTube from 'react-youtube';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import useOfflineData from '../hooks/useOfflineData';
-import { formatTimestamp } from '../offline/content';
+import { formatTimestamp, shortLength } from '../offline/content';
 import { extractVideoId } from '../offline/youtube';
 import { addVideo, listMyPlaylists } from '../services/libraryService';
-import Navbar from './Navbar';
-import '../styles/AddVideo.css';
+import { Page, PageHeader } from './Page';
 
 const EMPTY = { link: '', title: '', length: '', subject: '', uploadBy: '', description: '' };
 
@@ -64,7 +63,7 @@ const AddVideo = () => {
         length: form.length,
         upload_by: form.uploadBy.trim(),
       }, selected);
-      toast.success(selected.length ? `Video added to ${addedTo.join(', ')}.` : 'Video added to My Videos.');
+      toast.success(selected.length ? `Video added to ${addedTo.join(', ')}.` : 'Video added to My videos.');
       navigate(selected.length === 1 ? `/playlist/${selected[0]}` : '/dashboard');
     } catch (error) {
       toast.error(error.message);
@@ -76,78 +75,72 @@ const AddVideo = () => {
     p.playlist_name.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div className="dashboard-container">
-      <Navbar />
-      <div className="dashboard-content">
-        <div className="form-card">
-          <h2 className="main-title">Add a New Video</h2>
-          <form onSubmit={handleSubmit} className="add-video-form">
-            <div className="form-container">
-              <div className="form-section">
-                <label htmlFor="videoId" className="form-label">YouTube link or video ID</label>
-                <input type="text" id="videoId" className="form-input" value={form.link} onChange={changeLink} placeholder="https://www.youtube.com/watch?v=..." required />
-                {form.link && (
-                  <div className="extracted-id">
-                    {videoId
-                      ? <span className="valid-id">Valid Video ID: {videoId}</span>
-                      : <span className="invalid-id">Invalid YouTube video ID/URL</span>}
-                  </div>
-                )}
-                {videoId && (
-                  <div className="video-preview">
-                    <YouTube
-                      videoId={videoId}
-                      opts={{ width: '100%', height: '300', playerVars: { controls: 1 } }}
-                      onReady={readDetails}
-                      onStateChange={readDetails}
-                      onError={() => toast.error('YouTube cannot play this video here. It may be private or not embeddable.')}
-                    />
-                    {form.length && <div className="video-duration">Duration: {form.length}</div>}
-                  </div>
-                )}
-
-                <label htmlFor="title" className="form-label">Title</label>
-                <input type="text" id="title" className="form-input" value={form.title} onChange={change('title')} placeholder="Filled in from YouTube" required />
-                <div className="form-grid">
-                  <div>
-                    <label htmlFor="subject" className="form-label">Subject</label>
-                    <input type="text" id="subject" className="form-input" value={form.subject} onChange={change('subject')} placeholder="e.g., Mathematics" required />
-                  </div>
-                  <div>
-                    <label htmlFor="uploadby" className="form-label">Channel or lecturer</label>
-                    <input type="text" id="uploadby" className="form-input" value={form.uploadBy} onChange={change('uploadBy')} placeholder="e.g., Prof. Smith" />
-                  </div>
-                </div>
-                <label htmlFor="description" className="form-label">Description (optional)</label>
-                <textarea id="description" className="form-input" value={form.description} onChange={change('description')} rows="4" />
-              </div>
-
-              <div className="form-section">
-                <label htmlFor="playlist-search" className="form-label">Add to Playlists</label>
-                <input type="text" id="playlist-search" className="form-input playlist-search" placeholder="Search your playlists..." value={search} onChange={(e) => setSearch(e.target.value)} />
-                <div className="playlist-checkbox-container">
-                  {matches.map((playlist) => (
-                    <label key={playlist.playlist_id} className="playlist-checkbox-label">
-                      <input type="checkbox" className="playlist-checkbox" checked={selected.includes(playlist.playlist_id)} onChange={() => togglePlaylist(playlist.playlist_id)} />
-                      {playlist.playlist_name}
-                    </label>
-                  ))}
-                  {matches.length === 0 && (
-                    <div className="no-playlists-found">
-                      {search ? 'No playlists match your search' : 'You have no playlists yet.'}
-                    </div>
-                  )}
-                </div>
-                <p>Leave everything unchecked to add the video to My Videos.</p>
-              </div>
-            </div>
-            <div className="submit-container">
-              <button type="submit" className="submit-btn" disabled={isSaving}>Add Video</button>
-            </div>
-          </form>
+    <Page narrow>
+      <PageHeader title="Add a video" back={{ to: '/dashboard', label: 'Dashboard' }} />
+      <form onSubmit={handleSubmit} className="form">
+        <div className="field">
+          <label htmlFor="videoId">YouTube link or video ID</label>
+          <input type="text" id="videoId" className="input" value={form.link} onChange={changeLink} placeholder="https://www.youtube.com/watch?v=..." autoComplete="off" required />
+          {form.link && !videoId && <p className="muted error-text">This is not a YouTube link or video ID.</p>}
         </div>
-      </div>
-    </div>
+        {videoId && (
+          <div className="field">
+            <div className="video-frame">
+              <YouTube
+                videoId={videoId}
+                opts={{ playerVars: { controls: 1 } }}
+                onReady={readDetails}
+                onStateChange={readDetails}
+                onError={() => toast.error('YouTube cannot play this video here. It may be private or not embeddable.')}
+              />
+            </div>
+            {form.length && <p className="muted">Length {shortLength(form.length)}</p>}
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor="title">Title</label>
+          <input type="text" id="title" className="input" value={form.title} onChange={change('title')} placeholder="Filled in from YouTube" required />
+        </div>
+        <div className="field-pair">
+          <div className="field">
+            <label htmlFor="subject">Subject</label>
+            <input type="text" id="subject" className="input" value={form.subject} onChange={change('subject')} placeholder="For example, Mathematics" required />
+          </div>
+          <div className="field">
+            <label htmlFor="uploadby">Channel or lecturer (optional)</label>
+            <input type="text" id="uploadby" className="input" value={form.uploadBy} onChange={change('uploadBy')} />
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor="description">Description (optional)</label>
+          <textarea id="description" className="input" value={form.description} onChange={change('description')} rows="3" />
+        </div>
+
+        <fieldset className="field">
+          <legend>Playlists</legend>
+          <p className="muted">
+            {playlists?.length === 0
+              ? 'You have no playlists yet. The video will be in My videos.'
+              : 'Without a playlist, the video goes to My videos.'}
+          </p>
+          {playlists?.length > 8 && (
+            <input type="search" className="input" aria-label="Search your playlists" placeholder="Search your playlists" value={search} onChange={(e) => setSearch(e.target.value)} />
+          )}
+          <div className="playlist-choices">
+            {matches.map((playlist) => (
+              <label key={playlist.playlist_id} className="checkbox">
+                <input type="checkbox" checked={selected.includes(playlist.playlist_id)} onChange={() => togglePlaylist(playlist.playlist_id)} />
+                {playlist.playlist_name}
+              </label>
+            ))}
+            {search && matches.length === 0 && <p className="muted">No playlists match your search.</p>}
+          </div>
+        </fieldset>
+
+        <div><button type="submit" className="button primary" disabled={isSaving}>Add video</button></div>
+      </form>
+    </Page>
   );
 };
 

@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Plus, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import useOfflineData from '../hooks/useOfflineData';
+import { countOf, shortLength } from '../offline/content';
 import {
   FAVORITES, createGroup, deleteGroup, fetchGroups, removeItemFromGroup,
 } from '../services/groupService';
 import AddItemToGroupModal from './AddItemToGroupModal';
-import Navbar from './Navbar';
-import Spinner from './Spinner';
-import StackedThumbnails from './StackedThumbnails';
-import '../styles/GroupsPage.css';
+import Modal from './Modal';
+import {
+  ErrorPage, LoadingPage, Page, PageHeader,
+} from './Page';
+import Thumbnail from './Thumbnail';
 
 const attempt = (action, success) => {
   try {
@@ -25,116 +28,135 @@ const attempt = (action, success) => {
 function CreateGroupModal({ onClose }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [problem, setProblem] = useState(null); // a toast would be behind the dialog
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (attempt(() => createGroup(name, description), `Group "${name.trim()}" created.`)) onClose();
+    try {
+      createGroup(name, description);
+      toast.success(`Group "${name.trim()}" created.`);
+      onClose();
+    } catch (error) {
+      setProblem(error.message);
+    }
   };
   return (
-    <div className="modal-backdrop">
-      <div className="modal-content" role="dialog" aria-modal="true" aria-label="Create New Group">
-        <h2>Create New Group</h2>
-        <form onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label htmlFor="groupName">Group Name:</label>
-            <input type="text" id="groupName" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
-          </div>
-          <div className="form-group">
-            <label htmlFor="groupDescription">Description (Optional):</label>
-            <textarea id="groupDescription" value={description} onChange={(e) => setDescription(e.target.value)} />
-          </div>
-          <div className="modal-actions">
-            <button type="submit" className="btn-primary">Create Group</button>
-            <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
-          </div>
-        </form>
+    <Modal label="New group" onDismiss={onClose}>
+      <div className="modal-header">
+        <h2>New group</h2>
+        <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X aria-hidden /></button>
       </div>
-    </div>
+      <form onSubmit={handleSubmit} className="form">
+        <div className="field">
+          <label htmlFor="groupName">Name</label>
+          <input type="text" id="groupName" className="input" value={name} onChange={(e) => setName(e.target.value)} data-autofocus required />
+          {problem && <p className="muted error-text" role="alert">{problem}</p>}
+        </div>
+        <div className="field">
+          <label htmlFor="groupDescription">Description (optional)</label>
+          <textarea id="groupDescription" className="input" rows="3" value={description} onChange={(e) => setDescription(e.target.value)} />
+        </div>
+        <div className="modal-actions">
+          <button type="button" className="button quiet" onClick={onClose}>Cancel</button>
+          <button type="submit" className="button primary">Create group</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
-function GroupItems({ title, items, emptyText, onOpen, onRemove }) {
-  return (
-    <div className="group-items-section">
-      <h4 data-count={items.length}>{title}</h4>
-      {items.length === 0 ? <p className="no-items-message">{emptyText}</p> : (
-        <ul className="item-list">
-          {items.map((item) => (
-            <li key={item.id} className="item-card playlist-item-card">
-              <div className="playlist-item-content" onClick={() => onOpen(item)}>
-                <span className="item-name">{item.name}</span>
-                {item.videos.length > 0 && <StackedThumbnails videos={item.videos} />}
-              </div>
-              <button type="button" onClick={() => onRemove(item)} className="btn-remove-item">Remove</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
+/** Playlists and videos in one list, playlists first. */
+const itemsOf = (group) => [
+  ...group.playlists.map((p) => ({
+    type: 'playlist',
+    id: p.playlist_id,
+    name: p.playlist_name,
+    detail: `Playlist · ${countOf(p.playlist_items.length, 'video')}`,
+    cover: p.playlist_items[0]?.external_id,
+    to: `/playlist/${p.playlist_id}`,
+  })),
+  ...group.videos.map((v) => ({
+    type: 'video',
+    id: v.external_id,
+    name: v.video_name,
+    detail: `Video · ${shortLength(v.length)}`,
+    cover: v.external_id,
+    to: `/video/${v.external_id}`,
+  })),
+];
 
-function GroupsPage() {
-  const navigate = useNavigate();
-  const [isCreating, setIsCreating] = useState(false);
-  const [addingTo, setAddingTo] = useState(null);
-  const { data: groups, error } = useOfflineData(fetchGroups, 'groups library');
+function Group({ group, onAdd }) {
+  const isFavorites = group.group_name === FAVORITES;
+  const title = isFavorites ? 'Favorites' : group.group_name;
+  const items = itemsOf(group);
 
-  const removeItem = (group, type, item) => attempt(
-    () => removeItemFromGroup(group.group_name, type, item.id),
-    `"${item.name}" removed from ${group.group_name}.`,
-  );
-  const removeGroup = (name) => {
-    if (window.confirm(`Delete the group "${name}"? Its playlists and videos are kept.`)) {
-      attempt(() => deleteGroup(name), `Group "${name}" deleted.`);
+  const removeGroup = () => {
+    if (window.confirm(`Delete the group "${title}"? Its playlists and videos are kept.`)) {
+      attempt(() => deleteGroup(group.group_name), `Group "${title}" deleted.`);
     }
   };
 
   return (
-    <div style={{ padding: '20px' }}>
-      <Navbar />
-      <div className="groups-page-container">
-        <header className="groups-header">
-          <h1>My Groups</h1>
-          <button type="button" onClick={() => setIsCreating(true)} className="create-group-btn">+ Create New Group</button>
-        </header>
-        {error && <p role="alert">Groups could not be loaded. {error.message}</p>}
-        {!groups && !error && <Spinner size="large" message="Loading groups..." />}
-
-        <div className="groups-grid">
-          {(groups || []).map((group) => (
-            <div key={group.group_id} className="group-card">
-              <div className="group-card-header">
-                <h3>{group.group_name}</h3>
-                {group.group_name !== FAVORITES && (
-                  <button type="button" onClick={() => removeGroup(group.group_name)} className="delete-group-btn" aria-label={`Delete ${group.group_name}`}>🗑️</button>
-                )}
-              </div>
-              <p className="group-description">{group.description || 'No description.'}</p>
-              <div className="group-actions">
-                <button type="button" onClick={() => setAddingTo(group.group_name)} className="btn-add-item">+ Add Item</button>
-              </div>
-              <GroupItems
-                title="Playlists"
-                emptyText="No playlists in this group yet."
-                items={group.playlists.map((p) => ({ id: p.playlist_id, name: p.playlist_name, videos: p.playlist_items }))}
-                onOpen={(item) => navigate(`/playlist/${item.id}`)}
-                onRemove={(item) => removeItem(group, 'playlist', item)}
-              />
-              <GroupItems
-                title="Videos"
-                emptyText="No videos in this group yet."
-                items={group.videos.map((v) => ({ id: v.external_id, name: v.video_name, videos: [v] }))}
-                onOpen={(item) => navigate(`/video/${item.id}`)}
-                onRemove={(item) => removeItem(group, 'video', item)}
-              />
-              <small className="group-meta">Last updated: {new Date(group.updated_at).toLocaleString()}</small>
-            </div>
-          ))}
+    <section className="section">
+      <div className="section-header">
+        <div>
+          <h2><bdi>{title}</bdi></h2>
+          {group.description && <p className="muted"><bdi>{group.description}</bdi></p>}
+        </div>
+        <div className="button-row">
+          <button type="button" className="button small" onClick={onAdd}><Plus aria-hidden />Add</button>
+          {!isFavorites && (
+            <button type="button" className="icon-button" onClick={removeGroup} aria-label={`Delete the group ${title}`} title="Delete group"><Trash2 aria-hidden /></button>
+          )}
         </div>
       </div>
+      {items.length === 0 ? <p className="empty">Nothing in this group yet.</p> : (
+        <ul className="rows">
+          {items.map((item) => (
+            <li key={`${item.type}-${item.id}`} className="row">
+              {item.cover ? <Thumbnail videoId={item.cover} quality="mqdefault" /> : <div className="thumbnail" />}
+              <div className="row-text">
+                <Link to={item.to}><bdi>{item.name}</bdi></Link>
+                <p className="muted">{item.detail}</p>
+              </div>
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => attempt(
+                  () => removeItemFromGroup(group.group_name, item.type, item.id),
+                  `"${item.name}" removed from ${title}.`,
+                )}
+                aria-label={`Remove ${item.name} from ${title}`}
+                title="Remove from group"
+              >
+                <X aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function GroupsPage() {
+  const [isCreating, setIsCreating] = useState(false);
+  const [addingTo, setAddingTo] = useState(null);
+  const { data: groups, error } = useOfflineData(fetchGroups, 'groups library');
+
+  if (error) return <ErrorPage title="Groups" error={`Groups could not be loaded. ${error.message}`} />;
+  if (!groups) return <LoadingPage message="Loading groups" />;
+
+  return (
+    <Page narrow>
+      <PageHeader title="Groups" meta="Collect playlists and videos, and show them on your dashboard.">
+        <button type="button" className="button primary" onClick={() => setIsCreating(true)}><Plus aria-hidden />New group</button>
+      </PageHeader>
+      {groups.map((group) => (
+        <Group key={group.group_id} group={group} onAdd={() => setAddingTo(group.group_name)} />
+      ))}
       {isCreating && <CreateGroupModal onClose={() => setIsCreating(false)} />}
       {addingTo && <AddItemToGroupModal groupName={addingTo} onClose={() => setAddingTo(null)} />}
-    </div>
+    </Page>
   );
 }
 

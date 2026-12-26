@@ -1,16 +1,22 @@
 import { useCallback, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import useOfflineData from '../hooks/useOfflineData';
-import { parseTimestamp } from '../offline/content';
+import { formatRange, parseTimestamp } from '../offline/content';
 import { fetchContentIndex, fetchVideoSummary, hasQuiz } from '../services/contentService';
 import { findVideo } from '../services/libraryService';
-import Navbar from './Navbar';
-import Spinner from './Spinner';
-import '../styles/SummaryView.css';
+import LanguagePicker from './LanguagePicker';
+import {
+  ErrorPage, LoadingPage, Page, PageHeader,
+} from './Page';
 
 const TEXT = {
-  English: { back: '← Back to Trivia List', quiz: 'Take the Quiz', watch: 'Watch from here' },
-  Hebrew: { back: 'חזרה לרשימת הסרטונים ←', quiz: 'לחידון', watch: 'צפייה מכאן' },
+  English: {
+    back: 'Quizzes & summaries', quiz: 'Take the quiz', watch: 'Watch from here', more: 'Key points',
+  },
+  Hebrew: {
+    back: 'חזרה לרשימת הסרטונים', quiz: 'לחידון', watch: 'צפייה מכאן', more: 'נקודות מרכזיות',
+  },
 };
 
 const SummaryView = () => {
@@ -30,21 +36,9 @@ const SummaryView = () => {
   }, [videoId]);
   const { data, error, isLoading, retry } = useOfflineData(load);
 
-  if (isLoading || error) {
-    return (
-      <>
-        <div style={{ padding: '20px' }}><Navbar /></div>
-        <div className={`summary-container ${error ? 'error' : ''}`}>
-          {error ? (
-            <>
-              <h2>Error Loading Summary</h2>
-              <p>{error.message}</p>
-              <button type="button" className="retry-button" onClick={retry}>Retry</button>
-            </>
-          ) : <Spinner message="Loading summary..." />}
-        </div>
-      </>
-    );
+  if (isLoading) return <LoadingPage message="Loading summary" />;
+  if (error) {
+    return <ErrorPage title="Summary not found" error={error.message} back={{ to: '/trivia', label: TEXT.English.back }} onRetry={retry} />;
   }
 
   const { video, summaries } = data;
@@ -56,83 +50,50 @@ const SummaryView = () => {
     (open.includes(index) ? open.filter((other) => other !== index) : [...open, index]));
 
   const timeLink = (from, to) => (
-    <Link
-      to={`/video/${video.external_id}?t=${parseTimestamp(from) || 0}`}
-      title={text.watch}
-      onClick={(e) => e.stopPropagation()}
-    >
-      {from} - {to}
+    <Link to={`/video/${video.external_id}?t=${parseTimestamp(from) || 0}`} title={text.watch} className="time" dir="ltr">
+      {formatRange(from, to)}
     </Link>
   );
 
   return (
-    <>
-      <div style={{ padding: '20px' }}><Navbar /></div>
-      <div className="summary-container" dir={language === 'Hebrew' ? 'rtl' : 'ltr'}>
-        <div className="summary-header">
-          <div className="header-left">
-            <h2>{video.video_name}</h2>
-            <div className="navigation-links">
-              <Link to="/trivia" state={{ lastViewed: video.external_id }} className="back-to-trivia-list">{text.back}</Link>
-              {data.hasQuiz && <Link to={`/trivia/${video.external_id}`} className="back-to-trivia">{text.quiz}</Link>}
-            </div>
-          </div>
-          <div className="language-selector">
-            <div className="language-buttons">
-              {[['English', 'English'], ['Hebrew', 'עברית']].map(([lang, label]) => (
-                <button
-                  key={lang}
-                  type="button"
-                  className={`lang-btn ${language === lang ? 'active' : ''} ${summaries[lang] ? '' : 'disabled'}`}
-                  onClick={() => setChosenLanguage(lang)}
-                  disabled={!summaries[lang]}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
+    <Page narrow dir={language === 'Hebrew' ? 'rtl' : 'ltr'}>
+      <PageHeader title={video.video_name} back={{ to: '/trivia', label: text.back, state: { lastViewed: video.external_id } }}>
+        <LanguagePicker value={language} onChange={setChosenLanguage} has={(lang) => summaries[lang] !== null} />
+        {data.hasQuiz && <Link to={`/trivia/${video.external_id}`} className="button">{text.quiz}</Link>}
+      </PageHeader>
 
-        {subjects.length === 0 && <p>There is no summary for this video yet.</p>}
-        <div className="summary-content">
-          {subjects.map((subject, index) => {
-            const isOpen = openSubjects.includes(index);
-            return (
-              <div className="subject-card" key={index}>
-                <div className="subject-header" onClick={() => toggle(index)}>
-                  <h3>{subject.subject_title}</h3>
-                  <span className="time-range">
-                    {timeLink(subject.subject_start_time, subject.subject_end_time)}
-                  </span>
-                  <button type="button" className={`expand-icon ${isOpen ? 'expanded' : ''}`} aria-expanded={isOpen} aria-label={subject.subject_title}>
-                    {isOpen ? '▼' : '►'}
-                  </button>
-                </div>
-                <div className="subject-overall-summary"><p>{subject.subject_overall_summary}</p></div>
-                {isOpen && (
-                  <div className="subject-details">
-                    {subject.description && <p className="subject-description">{subject.description}</p>}
-                    {(subject.sub_summaries || []).map((group, groupIndex) => (
-                      <div className="sub-summary" key={groupIndex}>
-                        {(group.properties || []).map((point, pointIndex) => (
-                          <div className="summary-point" key={pointIndex}>
-                            <div className="time-stamp">
-                              {timeLink(point.source_start_time, point.source_end_time)}
-                            </div>
-                            <div className="summary-text">{point.summary_text}</div>
-                          </div>
-                        ))}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </>
+      {subjects.length === 0 && <p className="empty">There is no summary for this video yet.</p>}
+      {subjects.map((subject, index) => {
+        const isOpen = openSubjects.includes(index);
+        const points = (subject.sub_summaries || []).flatMap((group) => group.properties || []);
+        return (
+          <section className="subject" key={index}>
+            {timeLink(subject.subject_start_time, subject.subject_end_time)}
+            <h2>{subject.subject_title}</h2>
+            <p>{subject.subject_overall_summary}</p>
+            {points.length > 0 && (
+              <button type="button" className="disclosure" onClick={() => toggle(index)} aria-expanded={isOpen}>
+                {text.more} ({points.length})
+                <ChevronDown aria-hidden />
+              </button>
+            )}
+            {isOpen && (
+              <>
+                {subject.description && <p>{subject.description}</p>}
+                <ul className="points">
+                  {points.map((point, pointIndex) => (
+                    <li key={pointIndex}>
+                      {timeLink(point.source_start_time, point.source_end_time)}
+                      <span>{point.summary_text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
+        );
+      })}
+    </Page>
   );
 };
 

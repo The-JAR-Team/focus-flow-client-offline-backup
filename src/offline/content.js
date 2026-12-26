@@ -33,6 +33,17 @@ export const formatClock = (seconds) => {
   return Number(hours) ? `${Number(hours)}:${minutes}:${rest}` : `${Number(minutes)}:${rest}`;
 };
 
+/** A stored video length for display: "0:07:08" -> "7:08". */
+export const shortLength = (length) => {
+  const seconds = parseTimestamp(length);
+  return Number.isNaN(seconds) ? length : formatClock(seconds);
+};
+
+/** Two stored timestamps for display: "0:00 – 3:18". */
+export const formatRange = (from, to) => `${shortLength(from)} – ${shortLength(to)}`;
+
+export const countOf = (n, noun) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+
 /** Which language a piece of text is actually written in. */
 export const detectLanguage = (text) => {
   const hebrew = (text.match(/[\u0590-\u05FF]/g) || []).length;

@@ -1,14 +1,13 @@
 import { useSyncExternalStore } from 'react';
+import { Star } from 'lucide-react';
 import { toast } from 'react-toastify';
 import { isFavoritePlaylist, toggleFavoritePlaylist } from '../services/groupService';
 import { db } from '../services/localDb';
-import '../styles/FavoritesStar.css';
 
 const FavoritesStar = ({ playlistId }) => {
   const isFavorite = useSyncExternalStore(db.subscribe, () => isFavoritePlaylist(playlistId));
 
-  const handleToggle = (e) => {
-    e.stopPropagation(); // the card behind it opens the playlist
+  const handleToggle = () => {
     try {
       toggleFavoritePlaylist(playlistId);
     } catch (error) {
@@ -18,15 +17,8 @@ const FavoritesStar = ({ playlistId }) => {
 
   const label = isFavorite ? 'Remove from favorites' : 'Add to favorites';
   return (
-    <button
-      type="button"
-      className={`favorite-star star-medium ${isFavorite ? 'favorite' : ''}`}
-      onClick={handleToggle}
-      title={label}
-      aria-label={label}
-      aria-pressed={isFavorite}
-    >
-      ★
+    <button type="button" className="icon-button" onClick={handleToggle} title={label} aria-label={label} aria-pressed={isFavorite}>
+      <Star aria-hidden />
     </button>
   );
 };

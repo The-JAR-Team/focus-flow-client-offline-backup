@@ -1,52 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
+import Modal from './Modal';
 
 const TEXT = {
   English: {
     attention: 'Are you paying attention?',
     noQuestions: 'No questions available at this time.',
     continue: 'Continue',
-    question: 'Question:',
+    question: 'Question',
     dontKnow: "I don't know",
-    correct: 'Correct!',
-    incorrect: 'Incorrect.',
-    continuingIn: (seconds) => `Continuing in ${seconds}...`,
+    correct: 'Correct',
+    incorrect: 'Not correct',
+    continuingIn: (seconds) => `Continuing in ${seconds}`,
     whatNext: 'What would you like to do?',
-    keepWatching: 'Continue Watching',
-    rewind: 'Rewind',
+    keepWatching: 'Continue watching',
+    rewind: 'Rewind to the explanation',
   },
   Hebrew: {
     attention: 'האם אתה מתמקד?',
     noQuestions: 'אין שאלות זמינות כרגע.',
     continue: 'המשך',
-    question: 'שאלה:',
+    question: 'שאלה',
     dontKnow: 'לא יודע/ת',
     correct: 'נכון!',
     incorrect: 'לא נכון.',
-    continuingIn: (seconds) => `ממשיך בעוד ${seconds}...`,
+    continuingIn: (seconds) => `ממשיך בעוד ${seconds}`,
     whatNext: 'מה תרצה לעשות?',
     keepWatching: 'המשך צפייה',
-    rewind: 'חזור אחורה',
+    rewind: 'חזרה להסבר',
   },
 };
 
-function Modal({ language, children }) {
-  const contentRef = useRef(null);
-  useEffect(() => {
-    contentRef.current.focus(); // keyboard users land in the dialog
-  }, []);
-  return (
-    <div className="modal-overlay" role="dialog" aria-modal="true">
-      <div
-        ref={contentRef}
-        className="modal-content"
-        tabIndex={-1}
-        dir={language === 'Hebrew' ? 'rtl' : 'ltr'}
-      >
-        {children}
-      </div>
-    </div>
-  );
-}
+const directionOf = (language) => (language === 'Hebrew' ? 'rtl' : 'ltr');
 
 export function QuestionModal({ question, onAnswer, onContinue }) {
   const text = TEXT[question.language];
@@ -54,30 +38,27 @@ export function QuestionModal({ question, onAnswer, onContinue }) {
   // Looked away, but nothing has been explained yet that we could ask about.
   if (!question.text) {
     return (
-      <Modal language={question.language}>
-        <h3>{text.attention}</h3>
-        <p>{text.noQuestions}</p>
-        <div className="answers">
-          <button type="button" onClick={onContinue}>{text.continue}</button>
-        </div>
+      <Modal label={text.attention} dir={directionOf(question.language)} onDismiss={onContinue}>
+        <h2>{text.attention}</h2>
+        <p className="modal-text">{text.noQuestions}</p>
+        <button type="button" className="button primary" onClick={onContinue}>{text.continue}</button>
       </Modal>
     );
   }
 
   return (
-    <Modal language={question.language}>
-      <h3>{text.question}</h3>
-      <p>{question.text}</p>
+    <Modal label={text.question} dir={directionOf(question.language)}>
+      <h2 className="modal-question">{question.text}</h2>
       <div className="answers">
         {question.answers.map((answer) => (
-          <button type="button" key={answer.key} onClick={() => onAnswer(answer.isCorrect)}>
+          <button type="button" className="answer" key={answer.key} onClick={() => onAnswer(answer.isCorrect)}>
             {answer.text}
           </button>
         ))}
-        <button type="button" className="dont-know" onClick={() => onAnswer(false)}>
-          {text.dontKnow}
-        </button>
       </div>
+      <button type="button" className="button quiet dont-know" onClick={() => onAnswer(false)}>
+        {text.dontKnow}
+      </button>
     </Modal>
   );
 }
@@ -100,19 +81,16 @@ export function DecisionModal({ isCorrect, onDecision, language }) {
     return () => clearTimeout(timer);
   }, [isCorrect, secondsLeft]);
 
+  const verdict = isCorrect ? text.correct : text.incorrect;
   return (
-    <Modal language={language}>
-      <h3>{isCorrect ? text.correct : text.incorrect}</h3>
-      {isCorrect ? (
-        <p>{text.continuingIn(secondsLeft)}</p>
-      ) : (
-        <>
-          <p>{text.whatNext}</p>
-          <div className="decision-buttons">
-            <button type="button" onClick={() => onDecision('continue')}>{text.keepWatching}</button>
-            <button type="button" onClick={() => onDecision('rewind')}>{text.rewind}</button>
-          </div>
-        </>
+    <Modal label={verdict} dir={directionOf(language)}>
+      <h2 className={isCorrect ? 'verdict correct' : 'verdict incorrect'}>{verdict}</h2>
+      <p className="modal-text">{isCorrect ? text.continuingIn(secondsLeft) : text.whatNext}</p>
+      {!isCorrect && (
+        <div className="button-row">
+          <button type="button" className="button primary" onClick={() => onDecision('rewind')}>{text.rewind}</button>
+          <button type="button" className="button" onClick={() => onDecision('continue')}>{text.keepWatching}</button>
+        </div>
       )}
     </Modal>
   );

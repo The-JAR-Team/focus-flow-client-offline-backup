@@ -1,31 +1,31 @@
 import { useCallback, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Check } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
 import useOfflineData from '../hooks/useOfflineData';
-import { formatClock, parseTimestamp } from '../offline/content';
+import {
+  countOf, formatClock, parseTimestamp, shortLength,
+} from '../offline/content';
 import { shuffle } from '../offline/questions';
 import { getQuizResults } from '../services/activityService';
 import { fetchQuestions, fetchSummaryLanguages } from '../services/contentService';
 import { findVideo } from '../services/libraryService';
-import Navbar from './Navbar';
+import LanguagePicker from './LanguagePicker';
+import {
+  ErrorPage, LoadingPage, Page, PageHeader,
+} from './Page';
 import QuizMode from './QuizMode';
-import Spinner from './Spinner';
-import '../styles/TriviaVideoPage.css';
+import Segmented from './Segmented';
+import Thumbnail from './Thumbnail';
 
 const LENGTHS = [10, 25, 50];
+const ORDERS = [
+  { id: 'chronological', label: 'As in the video' },
+  { id: 'random', label: 'Random' },
+];
 const byTime = (a, b) => parseTimestamp(a.question_origin) - parseTimestamp(b.question_origin);
-
-function Shell({ children }) {
-  return (
-    <div style={{ padding: '20px' }}>
-      <Navbar />
-      <div className="quiz-container">{children}</div>
-    </div>
-  );
-}
 
 function TriviaVideoPage() {
   const { videoId } = useParams();
-  const navigate = useNavigate();
   const [chosenLanguage, setChosenLanguage] = useState(null);
   const [mode, setMode] = useState('chronological');
   const [length, setLength] = useState('all');
@@ -42,17 +42,9 @@ function TriviaVideoPage() {
   }, [videoId]);
   const { data, error, isLoading } = useOfflineData(load);
 
-  if (isLoading) return <Shell><Spinner size="large" message="Loading quiz..." /></Shell>;
+  if (isLoading) return <LoadingPage message="Loading quiz" />;
   if (error) {
-    return (
-      <Shell>
-        <div className="quiz-content">
-          <h2>Error loading quiz</h2>
-          <p>{error.message}</p>
-          <Link to="/trivia" className="back-button">Back to Trivia</Link>
-        </div>
-      </Shell>
-    );
+    return <ErrorPage title="Quiz not found" error={error.message} back={{ to: '/trivia', label: 'Quizzes & summaries' }} />;
   }
 
   const { video, questions, hasSummary } = data;
@@ -67,98 +59,88 @@ function TriviaVideoPage() {
 
   if (quiz) {
     return (
-      <QuizMode video={video} questions={quiz} mode={mode} language={language} onExit={() => setQuiz(null)} />
+      <QuizMode video={video} questions={quiz} language={language} onExit={() => setQuiz(null)} />
     );
   }
 
   const results = getQuizResults().filter((r) => r.video_id === video.external_id);
   const best = results.length ? Math.max(...results.map((r) => Math.round((r.score / r.total) * 100))) : null;
-  const watch = (playlistId) => navigate(playlistId
-    ? `/playlist/${playlistId}/video/${video.external_id}`
-    : `/video/${video.external_id}`);
+  const [playlist] = video.playlists;
+  const watchLink = playlist
+    ? `/playlist/${playlist.playlist_id}/video/${video.external_id}`
+    : `/video/${video.external_id}`;
 
   return (
-    <Shell>
-      <div className="language-selection">
-        <div className="trivia-header">
-          <h2>Quiz for: {video.video_name}</h2>
-          <Link to="/trivia" state={{ lastViewed: video.external_id }} className="back-to-trivia">← Back to Trivia List</Link>
-        </div>
+    <Page narrow>
+      <PageHeader
+        title={video.video_name}
+        back={{ to: '/trivia', label: 'Quizzes & summaries', state: { lastViewed: video.external_id } }}
+        meta={[video.subject, shortLength(video.length)].filter(Boolean).join(' · ')}
+      />
 
-        <div className="control-panel">
-          <div className="language-options">
-            {['Hebrew', 'English'].map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                className={`lang-btn ${language === lang ? 'active' : ''} ${questions[lang].length ? '' : 'disabled'}`}
-                onClick={() => setChosenLanguage(lang)}
-                disabled={!questions[lang].length}
-              >
-                {lang} {!questions[lang].length && '❌'}
-              </button>
-            ))}
-          </div>
-          <div className="mode-selection">
-            {[['chronological', '🔄', 'Chronological'], ['random', '🎲', 'Random']].map(([id, icon, label]) => (
-              <button key={id} type="button" className={`mode-btn ${mode === id ? 'active' : ''}`} onClick={() => setMode(id)}>
-                <span className="mode-icon">{icon}</span>{label}
-              </button>
-            ))}
-          </div>
-          <label>
-            Questions:{' '}
-            <select value={length} onChange={(e) => setLength(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
-              <option value="all">All ({available.length})</option>
-              {LENGTHS.filter((n) => n < available.length).map((n) => <option key={n} value={n}>{n}</option>)}
-            </select>
-          </label>
-        </div>
-
-        <div className="action-buttons">
-          <div className="action-buttons-row">
-            <button type="button" className="start-quiz-btn" onClick={start} disabled={!available.length}>
-              <span className="btn-icon">▶️</span>Start Quiz
-            </button>
-            <button type="button" className="toggle-questions-btn" onClick={() => setShowQuestions(!showQuestions)} disabled={!available.length}>
-              <span className="btn-icon">👁️</span>
-              {showQuestions ? 'Hide Questions' : 'Show Questions & Answers'}
-            </button>
-            {hasSummary && (
-              <Link to={`/trivia/${video.external_id}/summary`} className="view-summary-btn">
-                <span className="btn-icon">📝</span>View Summary
-              </Link>
-            )}
-            <button type="button" className="watch-video-btn" onClick={() => watch(video.playlists[0]?.playlist_id)}>
-              <span className="btn-icon">📺</span>Watch Video
-            </button>
+      <div className="quiz-setup">
+        <div>
+          <Thumbnail videoId={video.external_id} />
+          <div className="button-row">
+            <Link to={watchLink} className="button small">Watch video</Link>
+            {hasSummary && <Link to={`/trivia/${video.external_id}/summary`} className="button small">Read summary</Link>}
           </div>
         </div>
-        {best !== null && <p>Taken {results.length} {results.length === 1 ? 'time' : 'times'} · Best score: {best}%</p>}
 
-        {available.length === 0 && (
-          <div className="no-questions-message"><p>There are no questions for this video yet.</p></div>
-        )}
-        {showQuestions && (
-          <div className={`questions-preview ${language === 'Hebrew' ? 'rtl' : 'ltr'}`}>
-            <h3>Questions ({available.length})</h3>
-            {available.map((q, index) => (
-              <div key={q.q_id} className="question-card">
-                <div className="question-header">
-                  <span className="question-number">Q{index + 1} · {formatClock(parseTimestamp(q.question_origin))}</span>
-                  <span className="question-difficulty">Difficulty {q.difficulty}/5</span>
-                </div>
-                <p className="question-text">{q.question}</p>
-                <ul className="answers-list">
-                  <li className="correct-answer">{q.answer1}</li>
-                  {[q.answer2, q.answer3, q.answer4].map((answer) => <li key={answer}>{answer}</li>)}
-                </ul>
-              </div>
-            ))}
+        {available.length === 0 ? <p className="empty">There are no questions for this video yet.</p> : (
+          <div className="form">
+            <div className="field">
+              <span className="field-label">Language</span>
+              <LanguagePicker value={language} onChange={setChosenLanguage} has={(lang) => questions[lang].length > 0} />
+            </div>
+            <div className="field">
+              <span className="field-label">Order</span>
+              <Segmented label="Order" options={ORDERS} value={mode} onChange={setMode} />
+            </div>
+            <div className="field">
+              <span className="field-label">Questions</span>
+              <Segmented
+                label="Questions"
+                options={[
+                  ...LENGTHS.filter((n) => n < available.length).map((n) => ({ id: n, label: n })),
+                  { id: 'all', label: `All ${available.length}` },
+                ]}
+                value={length}
+                onChange={setLength}
+              />
+            </div>
+            <div className="button-row">
+              <button type="button" className="button primary" onClick={start}>Start quiz</button>
+              {best !== null && <span className="muted">Best score {best}%, taken {countOf(results.length, 'time')}</span>}
+            </div>
           </div>
         )}
       </div>
-    </Shell>
+
+      {available.length > 0 && (
+        <section className="section">
+          <button type="button" className="button quiet" onClick={() => setShowQuestions(!showQuestions)} aria-expanded={showQuestions}>
+            {showQuestions ? 'Hide questions and answers' : 'Show questions and answers'}
+          </button>
+          {showQuestions && (
+            <ol className="question-list" dir={language === 'Hebrew' ? 'rtl' : 'ltr'}>
+              {available.map((q) => (
+                <li key={q.q_id}>
+                  <p className="muted">
+                    {formatClock(parseTimestamp(q.question_origin))} · {language === 'Hebrew' ? 'רמת קושי' : 'Difficulty'} {q.difficulty}/5
+                  </p>
+                  <h3>{q.question}</h3>
+                  <ul>
+                    <li className="correct"><Check aria-label="Correct answer" />{q.answer1}</li>
+                    {[q.answer2, q.answer3, q.answer4].map((answer) => <li key={answer}>{answer}</li>)}
+                  </ul>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+      )}
+    </Page>
   );
 }
 

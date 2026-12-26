@@ -2,16 +2,17 @@ import { useRef, useState } from 'react';
 import useEngagement from '../hooks/useEngagement';
 import { REQUIRED_FRAMES } from '../offline/engagement';
 import ModelSelector from './ModelSelector';
-import Navbar from './Navbar';
-import '../styles/EngagementMonitor.css';
+import { Page, PageHeader } from './Page';
+import Spinner from './Spinner';
 
+// Drawn on the camera picture, over a dark label, so the same in both themes.
 const LEVELS = [
-  { above: 0.88, color: '#00FF00', label: 'very engaged' },
-  { above: 0.65, color: '#66CC00', label: 'engaged' },
-  { above: 0.45, color: '#FF6600', label: 'disengaged' },
-  { above: -Infinity, color: '#FF0000', label: 'very disengaged' },
+  { above: 0.88, color: '#62cb80', label: 'very engaged' },
+  { above: 0.65, color: '#a5cf62', label: 'engaged' },
+  { above: 0.45, color: '#ffa552', label: 'disengaged' },
+  { above: -Infinity, color: '#ff8f86', label: 'very disengaged' },
 ];
-const UNKNOWN = { color: '#FFCC00' };
+const UNKNOWN = { color: '#ffffff' };
 
 /** Draw the camera picture with a box around the face, labelled with its score. */
 const drawFace = (canvas, video, landmarks, score) => {
@@ -39,9 +40,9 @@ const drawFace = (canvas, video, landmarks, score) => {
   ctx.fillRect(left, top - 48, width, 48);
   ctx.fillStyle = color;
   ctx.textAlign = 'center';
-  ctx.font = `bold ${Math.max(18, Math.min(24, width / 14))}px Arial`;
+  ctx.font = `600 ${Math.max(18, Math.min(24, width / 14))}px 'Rubik Variable', sans-serif`;
   ctx.fillText(label, left + width / 2, top - 30);
-  ctx.font = `bold ${Math.max(20, Math.min(28, width / 18))}px Arial`;
+  ctx.font = `600 ${Math.max(20, Math.min(28, width / 18))}px 'Rubik Variable', sans-serif`;
   ctx.fillText(score.toFixed(2), left + width / 2, top - 8);
 };
 
@@ -63,43 +64,35 @@ const EngagementMonitor = () => {
   const problem = camera.state === 'error' ? camera.message : modelReady === false && 'The AI model could not be loaded';
 
   return (
-    <div style={{ padding: '20px' }}>
-      <Navbar />
-      <div className="engagement-monitor">
-        <div className="status-bar">
-          <div className="status-text">
-            <span>Camera: {camera.message}</span>
-            <span>Model: {modelReady ? 'Ready' : modelReady === null ? 'Loading...' : 'Failed'}</span>
-            <span>
-              Engagement:{' '}
-              {score && isActive
-                ? `${score.score.toFixed(2)} (${score.name})`
-                : `Measuring... ${bufferFrames}/${REQUIRED_FRAMES}`}
-            </span>
-            {problem && <span className="error">{problem}</span>}
-          </div>
-          <div className="button-group">
-            <button type="button" className={`toggle-button ${isActive ? 'active' : 'inactive'}`} onClick={() => setIsActive(!isActive)}>
-              {isActive ? 'Pause' : 'Resume'}
-            </button>
-            {problem && <button type="button" className="retry-button" onClick={retry}>Retry</button>}
-          </div>
-        </div>
+    <Page narrow>
+      <PageHeader title="Engagement monitor" meta="See what the model makes of your camera picture. Nothing is recorded." back={{ to: '/my-account', label: 'My account' }}>
+        <button type="button" className="button" onClick={() => setIsActive(!isActive)}>{isActive ? 'Pause' : 'Resume'}</button>
+      </PageHeader>
 
-        <div className="model-configuration"><ModelSelector /></div>
-
-        <div className="video-container">
-          <video ref={videoRef} className="webcam" muted playsInline style={{ objectFit: 'contain' }} />
-          <canvas ref={canvasRef} className="overlay" style={{ objectFit: 'contain' }} />
-          {camera.state === 'loading' && (
-            <div className="loading-overlay">
-              <div className="loading-spinner" />
-              <div className="loading-text">{camera.message}</div>
-            </div>
-          )}
-        </div>
+      {problem && (
+        <p className="notice problem" role="alert">
+          {problem}.
+          <button type="button" onClick={retry}>Try again</button>
+        </p>
+      )}
+      <div className="monitor" hidden={camera.state === 'error'}>
+        <video ref={videoRef} muted playsInline />
+        <canvas ref={canvasRef} />
+        {camera.state === 'loading' && <Spinner message={camera.message} />}
       </div>
-    </div>
+      <dl className="stats plain">
+        <div><dt>Camera</dt><dd>{camera.message}</dd></div>
+        <div><dt>Model</dt><dd>{modelReady ? 'Ready' : modelReady === null ? 'Loading' : 'Failed'}</dd></div>
+        <div>
+          <dt>Engagement</dt>
+          <dd>{score && isActive ? `${Math.round(score.score * 100)}% (${score.name})` : `Measuring, ${bufferFrames} of ${REQUIRED_FRAMES}`}</dd>
+        </div>
+      </dl>
+      <section className="section">
+        <h2>Model</h2>
+        <ModelSelector />
+      </section>
+    </Page>
   );
 };
 

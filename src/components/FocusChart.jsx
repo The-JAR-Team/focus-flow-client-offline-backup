@@ -2,14 +2,18 @@ import { Line } from 'react-chartjs-2';
 import {
   CategoryScale, Chart as ChartJS, Legend, LineElement, LinearScale, PointElement, Tooltip,
 } from 'chart.js';
+import useTheme from '../hooks/useTheme';
 import { binSessions } from '../offline/stats';
+
+ChartJS.defaults.font.family = "'Rubik Variable', sans-serif";
 
 ChartJS.register(CategoryScale, Legend, LineElement, LinearScale, PointElement, Tooltip);
 
-const LATEST = '#257de0';
-const EARLIER = '#f47230';
-const GRID = '#e6e6e6';
-const TEXT = '#666666';
+// Checked for contrast and color blindness on each theme's background.
+const COLORS = {
+  light: { latest: '#257de0', earlier: '#f47230', grid: '#e2e5e9', text: '#5b626d' },
+  dark: { latest: '#338ced', earlier: '#e76624', grid: '#2d3035', text: '#a3a8b0' },
+};
 
 const mean = (values) => {
   const known = values.filter((value) => value !== null);
@@ -33,9 +37,10 @@ const percent = (value) => (value === null ? '–' : `${value}%`);
 
 /** Focus over video time: the latest session, optionally against the earlier ones. */
 function FocusChart({ sessions, durationSeconds, compare }) {
+  const colors = COLORS[useTheme().theme];
   if (!sessions.length) {
     return (
-      <p className="player-notice">
+      <p className="notice">
         No focus data yet. Watch for at least 10 seconds with the camera on, then try again.
       </p>
     );
@@ -48,12 +53,12 @@ function FocusChart({ sessions, durationSeconds, compare }) {
     ? labels.map((_, i) => mean(past.map((values) => values[i])))
     : null;
 
-  const datasets = [line('Latest session', latest, LATEST)];
-  if (earlier) datasets.push(line(`Average of ${past.length} earlier`, earlier, EARLIER));
+  const datasets = [line('Latest session', latest, colors.latest)];
+  if (earlier) datasets.push(line(`Average of ${past.length} earlier`, earlier, colors.earlier));
 
   return (
     <figure className="focus-chart">
-      <h3>Focus over the video</h3>
+      <h2>Focus over the video</h2>
       <p>
         Latest session average: <strong>{percent(mean(latest))}</strong>
         {earlier && <> · Earlier average: <strong>{percent(mean(earlier))}</strong></>}
@@ -67,20 +72,20 @@ function FocusChart({ sessions, durationSeconds, compare }) {
             interaction: { mode: 'index', intersect: false },
             scales: {
               x: {
-                title: { display: true, text: 'Video time', color: TEXT },
-                ticks: { color: TEXT, maxTicksLimit: 10, maxRotation: 0 },
+                title: { display: true, text: 'Video time', color: colors.text },
+                ticks: { color: colors.text, maxTicksLimit: 10, maxRotation: 0 },
                 grid: { display: false },
               },
               y: {
                 min: 0,
                 max: 100,
-                title: { display: true, text: 'Focus', color: TEXT },
-                ticks: { color: TEXT, stepSize: 25, callback: (value) => `${value}%` },
-                grid: { color: GRID },
+                title: { display: true, text: 'Focus', color: colors.text },
+                ticks: { color: colors.text, stepSize: 25, callback: (value) => `${value}%` },
+                grid: { color: colors.grid },
               },
             },
             plugins: {
-              legend: { display: datasets.length > 1, labels: { color: TEXT, boxWidth: 12, boxHeight: 2 } },
+              legend: { display: datasets.length > 1, labels: { color: colors.text, boxWidth: 12, boxHeight: 2 } },
               tooltip: { callbacks: { label: (item) => `${item.dataset.label}: ${item.parsed.y}%` } },
             },
           }}

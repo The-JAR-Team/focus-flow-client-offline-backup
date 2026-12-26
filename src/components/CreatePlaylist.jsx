@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { createPlaylist } from '../services/libraryService';
-import Navbar from './Navbar';
 import { PERMISSIONS } from '../config/permissions';
-import PermissionPicker from './PermissionPicker';
-import '../styles/CreatePlaylist.css';
+import { createPlaylist } from '../services/libraryService';
+import { Page, PageHeader } from './Page';
+import Segmented from './Segmented';
 
 export default function CreatePlaylist() {
   const navigate = useNavigate();
@@ -26,34 +25,30 @@ export default function CreatePlaylist() {
     }
   };
 
-  const selected = PERMISSIONS.find(({ id }) => id === permission);
   return (
-    <div className="dashboard-container">
-      <Navbar />
-      <div className="new-playlist-container">
-        <div className="form-card new-playlist-form">
-          <h2 className="section-title">Create New Playlist</h2>
-          <form onSubmit={handleSubmit} className="create-playlist-form">
-            <label htmlFor="newPlaylistName" className="form-label">Playlist Name:</label>
-            <input
-              type="text"
-              id="newPlaylistName"
-              className="form-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., My Favorite Songs"
-              maxLength={255}
-              required
-            />
-            <div className="permission-section">
-              <span className="form-label">Playlist Privacy:</span>
-              <PermissionPicker value={permission} onChange={setPermission} buttonClass="permission-toggle" groupClass="permission-toggle-group" />
-              <p className="permission-description">{selected.icon} {selected.description}</p>
-            </div>
-            <button type="submit" className="submit-btn" disabled={isSaving}>Create Playlist</button>
-          </form>
+    <Page narrow>
+      <PageHeader title="New playlist" back={{ to: '/dashboard', label: 'Dashboard' }} />
+      <form onSubmit={handleSubmit} className="form">
+        <div className="field">
+          <label htmlFor="newPlaylistName">Name</label>
+          <input
+            type="text"
+            id="newPlaylistName"
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="For example, Space documentaries"
+            maxLength={255}
+            required
+          />
         </div>
-      </div>
-    </div>
+        <div className="field">
+          <span className="field-label">Who can see it</span>
+          <Segmented label="Who can see it" options={PERMISSIONS} value={permission} onChange={setPermission} />
+          <p className="muted">{PERMISSIONS.find(({ id }) => id === permission).description}</p>
+        </div>
+        <div><button type="submit" className="button primary" disabled={isSaving}>Create playlist</button></div>
+      </form>
+    </Page>
   );
 }

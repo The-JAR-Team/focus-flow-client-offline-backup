@@ -1,28 +1,35 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Check, ChevronDown, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import useOfflineData from '../hooks/useOfflineData';
 import { isInProgress } from '../offline/stats';
 import { fetchContentIndex } from '../services/contentService';
-import { fetchGroups } from '../services/groupService';
+import { FAVORITES, fetchGroups } from '../services/groupService';
 import { getSettings, saveSettings } from '../services/profileService';
 import { loadDashboard } from '../services/statsService';
-import { PlaylistCard, VideoCard } from './Cards';
-import Navbar from './Navbar';
-import Spinner from './Spinner';
-import '../styles/Dashboard.css';
+import { ContentLinks, PlaylistCard, VideoCard } from './Cards';
+import {
+  ErrorPage, LoadingPage, Page, PageHeader,
+} from './Page';
 
-function Section({ title, children }) {
+const titleOf = (groupName) => (groupName === FAVORITES ? 'Favorites' : groupName);
+
+function Section({ title, count, action, children }) {
   const [isOpen, setIsOpen] = useState(true);
   return (
-    <div className="dashboard-section">
+    <section className="section">
       <div className="section-header">
-        <h2 onClick={() => setIsOpen(!isOpen)} className="collapsible-header">
-          {title}
-          <span className={`arrow ${isOpen ? 'expanded' : ''}`}>▼</span>
+        <h2>
+          <button type="button" className="collapse" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen}>
+            {title}
+            {count > 0 && <span className="muted">{count}</span>}
+            <ChevronDown aria-hidden />
+          </button>
         </h2>
+        {action}
       </div>
-      <div className={`collapsible-content ${isOpen ? 'expanded' : ''}`}>{children}</div>
-    </div>
+      {isOpen && children}
+    </section>
   );
 }
 
@@ -34,9 +41,8 @@ const loadAll = async () => {
 };
 
 function Dashboard() {
-  const navigate = useNavigate();
   const { data, error, retry } = useOfflineData(loadAll, 'library groups progress profile');
-  const [shownGroups, setShownGroups] = useState(() => getSettings().shownGroups || ['favorites']);
+  const [shownGroups, setShownGroups] = useState(() => getSettings().shownGroups || [FAVORITES]);
 
   const toggleGroup = (name) => {
     const next = shownGroups.includes(name)
@@ -47,108 +53,80 @@ function Dashboard() {
   };
 
   if (error) {
-    return (
-      <div className="dashboard-container">
-        <Navbar />
-        <div className="dashboard-content">
-          <div className="error-message">
-            <p>The offline library could not be loaded. {error.message}</p>
-            <button type="button" onClick={retry}>Try Again</button>
-          </div>
-        </div>
-      </div>
-    );
+    return <ErrorPage title="Dashboard" error={`The offline library could not be loaded. ${error.message}`} onRetry={retry} />;
   }
-  if (!data) {
-    return (
-      <div className="loading-overlay">
-        <Spinner size="large" message="Loading your dashboard..." />
-      </div>
-    );
-  }
+  if (!data) return <LoadingPage message="Loading your dashboard" />;
 
-  const { user, groups, contentIndex } = data;
+  const { user, contentIndex } = data;
   const unfinished = data.recentVideos.filter((v) => isInProgress(v.watch_item)).slice(0, 4);
-  const playlistGrid = (playlists) => (
-    <div className="content-grid">
-      {playlists.map((p) => <PlaylistCard key={p.playlist_id} playlist={p} />)}
-    </div>
-  );
-  const videoGrid = (videos) => (
-    <div className="content-grid">
-      {videos.map((v) => <VideoCard key={v.external_id} video={v} contentIndex={contentIndex} />)}
-    </div>
-  );
+  const groups = data.groups.filter((group) => group.playlists.length + group.videos.length > 0);
+  const playlistCards = (playlists) =>
+    playlists.map((p) => <PlaylistCard key={p.playlist_id} playlist={p} />);
+  const videoCards = (videos) => videos.map((v) => (
+    <VideoCard key={v.external_id} video={v}>
+      <ContentLinks contentIndex={contentIndex} videoId={v.external_id} />
+    </VideoCard>
+  ));
 
   return (
-    <div className="dashboard-container">
-      <Navbar />
-      <div className="dashboard-content">
-        <div className="user-greeting">
-          <h1>Hello {user.first_name} {user.last_name}</h1>
-        </div>
+    <Page>
+      <PageHeader title={`Hello ${user.first_name} ${user.last_name}`.trim()} />
 
-        <div className="group-selection-container">
-          <h3>My Groups</h3>
-          <div className="group-checkboxes">
-            {groups.map(({ group_id: id, group_name: name }) => (
-              <label key={id} className="group-checkbox-label">
-                <input
-                  type="checkbox"
-                  className="group-checkbox"
-                  checked={shownGroups.includes(name)}
-                  onChange={() => toggleGroup(name)}
-                />
-                <span className="group-checkbox-text">{name}</span>
-              </label>
-            ))}
+      {groups.length > 0 && (
+        <div className="chips" role="group" aria-label="Groups to show">
+          <span className="muted">Show groups</span>
+          {groups.map(({ group_id: id, group_name: name }) => (
+            <button key={id} type="button" className="chip" aria-pressed={shownGroups.includes(name)} onClick={() => toggleGroup(name)}>
+              {shownGroups.includes(name) && <Check aria-hidden />}
+              {titleOf(name)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {unfinished.length > 0 && (
+        <Section title="Continue watching"><div className="grid">{videoCards(unfinished)}</div></Section>
+      )}
+
+      {groups.filter((group) => shownGroups.includes(group.group_name)).map((group) => (
+        <Section key={group.group_id} title={titleOf(group.group_name)} count={group.playlists.length + group.videos.length}>
+          <div className="grid">
+            {playlistCards(group.playlists)}
+            {videoCards(group.videos)}
           </div>
-        </div>
-
-        {unfinished.length > 0 && (
-          <Section title="Continue Watching">{videoGrid(unfinished)}</Section>
-        )}
-
-        {groups.filter((group) => shownGroups.includes(group.group_name)).map((group) => (
-          <Section key={group.group_id} title={group.group_name === 'favorites' ? 'Favorites' : group.group_name}>
-            {group.playlists.length > 0 && playlistGrid(group.playlists)}
-            {group.videos.length > 0 && videoGrid(group.videos)}
-            {group.playlists.length + group.videos.length === 0 && (
-              <div className="empty-section-message">
-                {group.group_name === 'favorites'
-                  ? 'No favorites yet. Click the star on a playlist to add it here.'
-                  : 'No items in this group yet.'}
-              </div>
-            )}
-          </Section>
-        ))}
-
-        <Section title="Public Playlists">{playlistGrid(data.otherPlaylists)}</Section>
-        <Section title="My Playlists">
-          {data.myPlaylists.length > 0 ? playlistGrid(data.myPlaylists) : (
-            <div className="empty-section-message">
-              You have no playlists.{' '}
-              <button type="button" className="refresh-button" onClick={() => navigate('/create-playlist')}>
-                Create one
-              </button>
-            </div>
-          )}
         </Section>
-        <Section title="My Videos">
-          {data.myVideos.length > 0 ? videoGrid(data.myVideos) : (
-            <div className="empty-section-message">
-              Videos you add without choosing a playlist appear here.{' '}
-              <button type="button" className="refresh-button" onClick={() => navigate('/add-video')}>
-                Add a video
-              </button>
-            </div>
-          )}
+      ))}
+
+      <Section title="Public playlists" count={data.otherPlaylists.length}>
+        <div className="grid">{playlistCards(data.otherPlaylists)}</div>
+      </Section>
+
+      <Section
+        title="My playlists"
+        count={data.myPlaylists.length}
+        action={<Link to="/create-playlist" className="button small"><Plus aria-hidden />New playlist</Link>}
+      >
+        {data.myPlaylists.length > 0
+          ? <div className="grid">{playlistCards(data.myPlaylists)}</div>
+          : <p className="empty">You have no playlists yet.</p>}
+      </Section>
+
+      <Section
+        title="My videos"
+        count={data.myVideos.length}
+        action={<Link to="/add-video" className="button small"><Plus aria-hidden />Add video</Link>}
+      >
+        {data.myVideos.length > 0
+          ? <div className="grid">{videoCards(data.myVideos)}</div>
+          : <p className="empty">Videos you add without choosing a playlist appear here.</p>}
+      </Section>
+
+      {data.otherVideos.length > 0 && (
+        <Section title="Public videos" count={data.otherVideos.length}>
+          <div className="grid">{videoCards(data.otherVideos)}</div>
         </Section>
-        {data.otherVideos.length > 0 && (
-          <Section title="Public Videos">{videoGrid(data.otherVideos)}</Section>
-        )}
-      </div>
-    </div>
+      )}
+    </Page>
   );
 }
 

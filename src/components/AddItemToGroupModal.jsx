@@ -1,14 +1,16 @@
 import { useState } from 'react';
+import { X } from 'lucide-react';
 import { toast } from 'react-toastify';
 import useOfflineData from '../hooks/useOfflineData';
+import { countOf, shortLength } from '../offline/content';
 import { GENERIC, listVideos } from '../offline/library';
-import { addItemToGroup } from '../services/groupService';
+import { FAVORITES, addItemToGroup } from '../services/groupService';
 import { loadLibrary } from '../services/libraryService';
 import { getCurrentUser } from '../services/profileService';
+import Modal from './Modal';
+import Segmented from './Segmented';
 import Spinner from './Spinner';
-import StackedThumbnails from './StackedThumbnails';
 import Thumbnail from './Thumbnail';
-import '../styles/AddItemToGroupModal.css';
 
 const loadChoices = async () => {
   const [library, user] = await Promise.all([loadLibrary(), getCurrentUser()]);
@@ -19,30 +21,40 @@ const loadChoices = async () => {
       type: 'playlist',
       title: p.playlist_name,
       owner: p.playlist_owner_name,
-      detail: `${p.playlist_items.length} videos`,
+      detail: countOf(p.playlist_items.length, 'video'),
       isMine: p.playlist_owner_id === user.user_id,
-      videos: p.playlist_items,
+      cover: p.playlist_items[0]?.external_id,
     }));
   const videos = listVideos(library).map((v) => ({
     id: v.external_id,
     type: 'video',
     title: v.video_name,
     owner: v.upload_by,
-    detail: v.length,
+    detail: shortLength(v.length),
     subject: v.subject,
+    cover: v.external_id,
   }));
   return {
-    'My Playlists': playlists.filter((p) => p.isMine),
-    'Public Playlists': playlists.filter((p) => !p.isMine),
+    'My playlists': playlists.filter((p) => p.isMine),
+    'Public playlists': playlists.filter((p) => !p.isMine),
     Videos: videos,
   };
 };
 
+const TABS = ['My playlists', 'Public playlists', 'Videos'];
+
 const AddItemToGroupModal = ({ groupName, onClose }) => {
-  const [activeTab, setActiveTab] = useState('My Playlists');
+  const [activeTab, setActiveTab] = useState('Public playlists');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
+  const [problem, setProblem] = useState(null); // a toast would be behind the dialog
   const { data: choices, error } = useOfflineData(loadChoices);
+
+  const groupTitle = groupName === FAVORITES ? 'Favorites' : groupName;
+  const select = (item) => {
+    setSelected(item);
+    setProblem(null);
+  };
 
   const matching = (tab) => (choices?.[tab] || []).filter((item) =>
     `${item.title} ${item.subject || ''}`.toLowerCase().includes(search.toLowerCase()));
@@ -50,71 +62,51 @@ const AddItemToGroupModal = ({ groupName, onClose }) => {
   const handleAdd = () => {
     try {
       addItemToGroup(groupName, selected.type, selected.id);
-      toast.success(`"${selected.title}" added to ${groupName}.`);
+      toast.success(`"${selected.title}" added to ${groupTitle}.`);
       onClose();
     } catch (failure) {
-      toast.error(failure.message);
+      setProblem(failure.message);
     }
   };
 
   const items = matching(activeTab);
   return (
-    <div className="modal-backdrop">
-      <div className="add-item-modal" role="dialog" aria-modal="true" aria-label={`Add Item to ${groupName}`}>
+    <Modal label={`Add to ${groupTitle}`} onDismiss={onClose}>
+      <div className="add-item">
         <div className="modal-header">
-          <h2>Add Item to &quot;{groupName}&quot;</h2>
-          <button type="button" className="close-button" onClick={onClose} aria-label="Close">×</button>
+          <h2>Add to {groupTitle}</h2>
+          <button type="button" className="icon-button" onClick={onClose} aria-label="Close"><X aria-hidden /></button>
         </div>
-        <div className="search-bar">
-          <input type="text" placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <div className="tabs">
-          {['My Playlists', 'Public Playlists', 'Videos'].map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              className={`tab-button ${activeTab === tab ? 'active' : ''}`}
-              onClick={() => { setActiveTab(tab); setSelected(null); }}
-            >
-              {tab} ({matching(tab).length})
+        <input type="search" className="input" aria-label="Search" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} data-autofocus />
+        <Segmented
+          label="Kind"
+          options={TABS.map((tab) => ({ id: tab, label: `${tab} (${matching(tab).length})` }))}
+          value={activeTab}
+          onChange={(tab) => { setActiveTab(tab); select(null); }}
+        />
+        <div className="add-item-list">
+          {!choices && !error && <Spinner />}
+          {error && <p className="notice problem">{error.message}</p>}
+          {choices && items.length === 0 && (
+            <p className="empty">{search ? 'Nothing matches your search.' : 'Nothing here yet.'}</p>
+          )}
+          {items.map((item) => (
+            <button key={item.id} type="button" className="choice" aria-pressed={selected?.id === item.id} onClick={() => select(item)}>
+              {item.cover ? <Thumbnail videoId={item.cover} quality="mqdefault" /> : <span className="thumbnail" />}
+              <span>
+                <span><bdi>{item.title}</bdi></span>
+                <span className="muted">{[item.owner, item.detail].filter(Boolean).join(' · ')}</span>
+              </span>
             </button>
           ))}
         </div>
-        <div className="modal-body">
-          {!choices && !error && <div className="overlay-spinner"><Spinner size="medium" /></div>}
-          {error && <div className="no-items-message">{error.message}</div>}
-          {choices && items.length === 0 && (
-            <div className="no-items-message">{search ? 'No matching items found.' : 'No items available.'}</div>
-          )}
-          <div className="items-grid">
-            {items.map((item) => (
-              <div
-                key={item.id}
-                className={`item-card ${selected?.id === item.id ? 'selected' : ''}`}
-                onClick={() => setSelected(item)}
-              >
-                <div className={`item-thumbnail ${item.type === 'video' ? 'video-thumbnail' : ''}`}>
-                  {item.type === 'playlist'
-                    ? <StackedThumbnails videos={item.videos} />
-                    : <Thumbnail videoId={item.id} title={item.title} quality="mqdefault" />}
-                </div>
-                <div className="item-details">
-                  <h3 className="item-title">{item.title}</h3>
-                  <div className="item-meta">
-                    <span className="item-owner">By: {item.owner}</span>
-                    <span className="item-count">{item.detail}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-        <div className="modal-footer">
-          <button type="button" className="cancel-button" onClick={onClose}>Cancel</button>
-          <button type="button" className="add-button" onClick={handleAdd} disabled={!selected}>Add to Group</button>
+        {problem && <p className="notice problem" role="alert">{problem}</p>}
+        <div className="modal-actions">
+          <button type="button" className="button quiet" onClick={onClose}>Cancel</button>
+          <button type="button" className="button primary" onClick={handleAdd} disabled={!selected}>Add</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 };
 

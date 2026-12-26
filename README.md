@@ -15,7 +15,8 @@ This edition needs no server and no account. The playlists, quizzes, summaries a
 - **Summaries.** Timed summaries next to the player, on their own page, or for a whole playlist at once.
 - **Playlists and groups.** Create your own, add any embeddable YouTube video, and star favourites.
 - **Progress.** Resume where you stopped, see your streak and quiz results, and compare your focus between viewings.
-- **Backup.** *My Account* exports everything to a file and imports it in another browser.
+- **Backup.** *My account* exports everything to a file and imports it in another browser.
+- **Light and dark mode.** Switch in the top bar, or let *My account* follow your device.
 
 ### Privacy
 
@@ -70,6 +71,7 @@ src/offline/        Logic without React or browser APIs, covered by tests/
 src/services/       Reading and saving data in this browser
 src/hooks/          Camera, engagement and playback hooks
 src/components/     Pages and interface
+src/styles/         Colors for both themes (theme.css), shared controls (base.css) and page styles
 ```
 
 `npm run dev` and `npm run build` first copy the MediaPipe face model out of `node_modules` and write `public/offline/content-index.json`. Both are generated and ignored by git.

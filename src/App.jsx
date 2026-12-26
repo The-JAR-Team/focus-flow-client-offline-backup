@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import {
   HashRouter, Navigate, Route, Routes, useLocation,
 } from 'react-router-dom';
@@ -9,13 +9,14 @@ import Dashboard from './components/Dashboard';
 import EngagementMonitor from './components/EngagementMonitor';
 import GroupsPage from './components/GroupsPage';
 import MyAccount from './components/MyAccount';
+import Navbar from './components/Navbar';
 import PlaylistSummaryView from './components/PlaylistSummaryView';
 import PlaylistView from './components/PlaylistView';
 import SummaryView from './components/SummaryView';
 import Trivia from './components/Trivia';
 import TriviaVideoPage from './components/TriviaVideoPage';
 import VideoPlayerPage from './components/VideoPlayerPage';
-import './styles/App.css';
+import useTheme from './hooks/useTheme';
 
 /** A new page starts at its top, not at the scroll position of the last one. */
 function ScrollToTop() {
@@ -25,9 +26,15 @@ function ScrollToTop() {
 }
 
 function App() {
+  const { theme } = useTheme();
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
   return (
     <HashRouter>
       <ScrollToTop />
+      <Navbar />
       <Routes>
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/add-video" element={<AddVideo />} />
@@ -44,7 +51,7 @@ function App() {
         <Route path="/groups" element={<GroupsPage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
-      <ToastContainer position="bottom-right" autoClose={3000} />
+      <ToastContainer position="bottom-right" autoClose={3000} theme={theme} />
     </HashRouter>
   );
 }

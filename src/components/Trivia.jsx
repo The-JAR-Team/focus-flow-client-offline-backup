@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { X } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import useOfflineData from '../hooks/useOfflineData';
+import { countOf } from '../offline/content';
 import { GENERIC, listVideos } from '../offline/library';
 import { fetchContentIndex, hasQuiz, hasSummary } from '../services/contentService';
 import { loadLibrary } from '../services/libraryService';
 import { getCurrentUser, getSettings, saveSettings } from '../services/profileService';
-import Navbar from './Navbar';
-import Spinner from './Spinner';
-import Thumbnail from './Thumbnail';
-import '../styles/Trivia.css';
+import { VideoCard } from './Cards';
+import {
+  ErrorPage, LoadingPage, Page, PageHeader,
+} from './Page';
 
 const NO_FILTERS = { search: '', owner: 'all', subject: 'all', content: 'all', playlists: [] };
 
@@ -30,6 +32,10 @@ const load = async () => {
   };
 };
 
+/** The first thing there is to do with a video. */
+const linkFor = (video) =>
+  `/trivia/${video.external_id}${!video.hasQuiz && video.hasSummary ? '/summary' : ''}`;
+
 const matches = (video, filters) =>
   video.video_name.toLowerCase().includes(filters.search.trim().toLowerCase())
   && (filters.owner === 'all' || video.isMine === (filters.owner === 'me'))
@@ -40,7 +46,6 @@ const matches = (video, filters) =>
     || video.playlists.some((p) => filters.playlists.includes(p.playlist_id)));
 
 function Trivia() {
-  const navigate = useNavigate();
   const lastViewed = useLocation().state?.lastViewed;
   const lastViewedRef = useRef(null);
   const { data, error } = useOfflineData(load, 'library');
@@ -63,111 +68,73 @@ function Trivia() {
   const isFiltering = JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
   const nameOf = (id) => data.playlists.find((p) => p.playlist_id === id)?.playlist_name || 'Deleted playlist';
 
-  if (!data) {
-    return (
-      <div style={{ padding: '20px' }}>
-        <Navbar />
-        <div className="trivia-container">
-          <div className="loading-container">
-            {error ? <p>The videos could not be loaded. {error.message}</p>
-              : <Spinner size="large" message="Loading videos and questions..." />}
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (error) return <ErrorPage title="Quizzes & summaries" error={`The videos could not be loaded. ${error.message}`} />;
+  if (!data) return <LoadingPage message="Loading videos" />;
 
   return (
-    <div style={{ padding: '20px' }}>
-      <Navbar />
-      <div className="trivia-container">
-        <div className="filters">
-          <input type="text" className="search-input" placeholder="Search by title..." value={filters.search} onChange={(e) => change({ search: e.target.value })} />
-          <select className="filter-select" aria-label="Content" value={filters.content} onChange={(e) => change({ content: e.target.value })}>
-            <option value="all">Any Content</option>
-            <option value="quiz">With Quiz</option>
-            <option value="summary">With Summary</option>
-          </select>
-          <select className="filter-select" aria-label="Owner" value={filters.owner} onChange={(e) => change({ owner: e.target.value })}>
-            <option value="all">All Videos</option>
-            <option value="me">My Videos</option>
-            <option value="others">Other&apos;s Videos</option>
-          </select>
-          <select className="filter-select" aria-label="Subject" value={filters.subject} onChange={(e) => change({ subject: e.target.value })}>
-            <option value="all">All Subjects</option>
-            {data.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
-          </select>
-          <select
-            className="filter-select"
-            aria-label="Playlist"
-            value=""
-            onChange={(e) => change({ playlists: [...filters.playlists, Number(e.target.value)] })}
-          >
-            <option value="" disabled>Add playlist...</option>
-            {data.playlists.filter((p) => !filters.playlists.includes(p.playlist_id)).map((p) => (
-              <option key={p.playlist_id} value={p.playlist_id}>{p.playlist_name}</option>
-            ))}
-          </select>
-          {isFiltering && (
-            <button type="button" className="clear-filters-btn" onClick={() => change(NO_FILTERS)}>Clear Filters</button>
-          )}
-          {filters.playlists.length > 0 && (
-            <div className="playlist-search-container">
-              <div className="selected-playlists-container">
-                {filters.playlists.map((id) => (
-                  <div key={id} className="playlist-tag">
-                    {nameOf(id)}
-                    <button
-                      type="button"
-                      className="playlist-tag-remove"
-                      aria-label={`Remove ${nameOf(id)}`}
-                      onClick={() => change({ playlists: filters.playlists.filter((other) => other !== id) })}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {shown.length === 0 && <p>No videos match these filters.</p>}
-        <div className="videos-grid">
-          {shown.map((video) => {
-            const isLastViewed = video.external_id === lastViewed;
-            const open = () => navigate(`/trivia/${video.external_id}`);
-            return (
-              <div
-                key={video.external_id}
-                className={`video-card ${isLastViewed ? 'highlight-video' : ''}`}
-                ref={isLastViewed ? lastViewedRef : undefined}
-              >
-                <Thumbnail videoId={video.external_id} title={video.video_name} onClick={open} />
-                <div className="video-info">
-                  <h3>{video.video_name}</h3>
-                  <p>Subject: {video.subject || 'Unknown'}</p>
-                  <p>By: {video.upload_by || 'Unknown'}</p>
-                  <div className="video-actions">
-                    <button type="button" className="quiz-btn" onClick={open} disabled={!video.hasQuiz}>
-                      ❓ {video.hasQuiz ? 'Quiz' : 'No quiz yet'}
-                    </button>
-                    <button
-                      type="button"
-                      className="summary-btn"
-                      onClick={() => navigate(`/trivia/${video.external_id}/summary`)}
-                      disabled={!video.hasSummary}
-                    >
-                      📝 {video.hasSummary ? 'Summary' : 'No summary yet'}
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+    <Page>
+      <PageHeader title="Quizzes & summaries" />
+      <div className="filters">
+        <input type="search" className="input" aria-label="Search by title" placeholder="Search by title" value={filters.search} onChange={(e) => change({ search: e.target.value })} />
+        <select className="input" aria-label="Content" value={filters.content} onChange={(e) => change({ content: e.target.value })}>
+          <option value="all">Any content</option>
+          <option value="quiz">With a quiz</option>
+          <option value="summary">With a summary</option>
+        </select>
+        <select className="input" aria-label="Owner" value={filters.owner} onChange={(e) => change({ owner: e.target.value })}>
+          <option value="all">All videos</option>
+          <option value="me">My videos</option>
+          <option value="others">Other people&apos;s videos</option>
+        </select>
+        <select className="input" aria-label="Subject" value={filters.subject} onChange={(e) => change({ subject: e.target.value })}>
+          <option value="all">All subjects</option>
+          {data.subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}
+        </select>
+        <select
+          className="input"
+          aria-label="Playlist"
+          value=""
+          onChange={(e) => change({ playlists: [...filters.playlists, Number(e.target.value)] })}
+        >
+          <option value="" disabled>{filters.playlists.length ? 'Add another playlist' : 'All playlists'}</option>
+          {data.playlists.filter((p) => !filters.playlists.includes(p.playlist_id)).map((p) => (
+            <option key={p.playlist_id} value={p.playlist_id}>{p.playlist_name}</option>
+          ))}
+        </select>
       </div>
-    </div>
+      <div className="chips filter-status">
+        <span className="muted" role="status">{countOf(shown.length, 'video')}</span>
+        {filters.playlists.map((id) => (
+          <button
+            key={id}
+            type="button"
+            className="chip"
+            aria-label={`Stop filtering by ${nameOf(id)}`}
+            onClick={() => change({ playlists: filters.playlists.filter((other) => other !== id) })}
+          >
+            {nameOf(id)}
+            <X aria-hidden />
+          </button>
+        ))}
+        {isFiltering && (
+          <button type="button" className="button small quiet" onClick={() => change(NO_FILTERS)}>Clear filters</button>
+        )}
+      </div>
+
+      {shown.length === 0 && <p className="empty">No videos match these filters.</p>}
+      <div className="grid">
+        {shown.map((video) => {
+          const isLastViewed = video.external_id === lastViewed;
+          return (
+            <VideoCard key={video.external_id} video={video} to={linkFor(video)} isHighlighted={isLastViewed} cardRef={isLastViewed ? lastViewedRef : undefined}>
+              {video.hasQuiz && <Link to={`/trivia/${video.external_id}`} className="button small">Quiz</Link>}
+              {video.hasSummary && <Link to={`/trivia/${video.external_id}/summary`} className="button small">Summary</Link>}
+              {!video.hasQuiz && !video.hasSummary && <span className="muted">Nothing here yet</span>}
+            </VideoCard>
+          );
+        })}
+      </div>
+    </Page>
   );
 }
 
