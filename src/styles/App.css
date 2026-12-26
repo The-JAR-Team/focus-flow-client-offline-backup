@@ -52,3 +52,69 @@ body {
   0% { transform: rotate(0deg); }
   100% { transform: rotate(360deg); }
 }
+
+/* Used by the video and playlist cards on several pages */
+.content-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.content-badges span {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #e7f5ff;
+  color: #1c3d5a;
+  font-size: 0.75rem;
+}
+
+.watch-progress {
+  height: 4px;
+  background: #ddd;
+}
+
+.watch-progress div {
+  height: 100%;
+  background: #e53935;
+}
+
+.thumbnail-missing,
+.no-thumbnails {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 90px;
+  padding: 10px;
+  overflow: hidden;
+  background: #dfe5ea;
+  color: #44525e;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.lang-btn:disabled,
+.quiz-btn:disabled,
+.summary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Used on several pages */
+.back-button {
+  display: inline-block;
+  margin-bottom: 20px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 4px;
+  background: #333;
+  color: #fff;
+  font-size: 14px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.back-button:hover {
+  background: #555;
+}

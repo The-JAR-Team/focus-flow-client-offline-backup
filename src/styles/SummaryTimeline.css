@@ -1,6 +1,6 @@
 /* Base styles inherited from QuestionTimeline.css */
 .timeline-container.summary-timeline {
-  width: 550px;
+  width: 100%;
   border-left: 1px solid #ccc;
   padding: 15px;
   overflow-y: auto;

@@ -7,26 +7,9 @@
 .video-player-content {
   flex: 1;
   padding: 20px;
-  max-width: 1200px;
+  max-width: 1280px;
   margin: 0 auto;
   width: 100%;
-}
-
-.back-button {
-  background-color: #f0f0f0;
-  border: none;
-  border-radius: 4px;
-  padding: 8px 16px;
-  margin-bottom: 20px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  font-size: 14px;
-  transition: background-color 0.2s;
-}
-
-.back-button:hover {
-  background-color: #e0e0e0;
 }
 
 .loading-container, .error-container {
@@ -66,4 +49,28 @@
 
 .error-container button:hover {
   background-color: #2980b9;
+}
+
+.video-page-header {
+  margin-bottom: 20px;
+}
+
+.video-page-header h2 {
+  display: block;
+  background: none;
+  margin: 0;
+  padding: 0;
+  font-size: 1.6rem;
+  text-align: start;
+}
+
+.video-page-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 8px;
+}
+
+.video-page-links a {
+  color: #1d6fb8;
 }

@@ -94,31 +94,22 @@
   }
 }
 
-@media (max-width: 500px) {
+@media (max-width: 600px) {
   .navbar {
-    flex-direction: column;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
     text-align: center;
+  }
+
+  .navbar-left,
+  .navbar-right {
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 8px;
   }
 
-  .navbar button {
-    width: 100%;
-  }
-  
-  .navbar-right {
-    width: 100%;
-    flex-direction: column;
-  }
-}
-
-@media (max-width: 600px) {
-  .navbar-left {
-    flex-direction: column;
-    gap: 10px;
-    width: 100%;
-  }
-  
-  .nav-button, .logout-button {
+  .navbar-left > a {
     width: 100%;
   }
 }

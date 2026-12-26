@@ -56,7 +56,7 @@
   font-size: 14px;
 }
 
-.status-indicator {
+.model-status .status-indicator {
   padding: 2px 8px;
   border-radius: 12px;
   font-size: 11px;
@@ -64,17 +64,17 @@
   text-transform: uppercase;
 }
 
-.status-indicator.loaded {
+.model-status .status-indicator.loaded {
   background-color: #d4edda;
   color: #155724;
 }
 
-.status-indicator.not-loaded {
+.model-status .status-indicator.not-loaded {
   background-color: #f8d7da;
   color: #721c24;
 }
 
-.status-indicator.unknown {
+.model-status .status-indicator.unknown {
   background-color: #ffeaa7;
   color: #6c5ce7;
 }

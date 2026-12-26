@@ -1,155 +1,92 @@
-// Offline group service: implement a localStorage-backed 'favorites' group only
-import { notifyFavoritesChanged } from './favoritesCache';
-import { fetchVideoMetadata } from './videos';
+// Groups (including "favorites"), stored in this browser.
+import { listVideos } from '../offline/library';
+import { loadLibrary } from './libraryService';
+import { db } from './localDb';
 
-// Global favorites data to avoid duplicate fetches
-let isRefreshingFavorites = false;
+export const FAVORITES = 'favorites';
+const LEGACY_FAVORITES_KEY = 'offline_favorites_playlist_ids';
 
-const FAVORITES_STORAGE_KEY = 'offline_favorites_playlist_ids';
-
-const readFavoritesIds = () => {
+const legacyFavorites = () => {
   try {
-    const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
-    if (!raw) return [];
-    const ids = JSON.parse(raw);
+    const ids = JSON.parse(localStorage.getItem(LEGACY_FAVORITES_KEY));
     return Array.isArray(ids) ? ids : [];
   } catch {
     return [];
   }
 };
 
-const writeFavoritesIds = (ids) => {
-  try {
-    localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify([...new Set(ids)]));
-  } catch {
-    // ignore
-  }
+const readGroups = () => db.read('groups') || [{
+  group_id: 1,
+  group_name: FAVORITES,
+  description: 'Playlists you starred',
+  playlists: legacyFavorites(), // stars from before groups were stored here
+  videos: [],
+  updated_at: new Date().toISOString(),
+}];
+
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+const changeGroup = (groupName, change) => {
+  const groups = readGroups();
+  if (!groups.some((g) => sameName(g.group_name, groupName))) throw new Error('Group not found.');
+  db.write('groups', groups.map((group) => (sameName(group.group_name, groupName)
+    ? { ...group, ...change(group), updated_at: new Date().toISOString() }
+    : group)));
 };
 
-// Get all groups for the current user
+/** Groups with full playlist and video objects. Deleted ones are skipped. */
 export const fetchGroups = async () => {
-  // Offline: only favorites group exists
-  const favorites = await fetchGroupByName('favorites');
-  return { status: 'success', groups: [favorites.group] };
+  const library = await loadLibrary();
+  const videos = listVideos(library);
+  const pick = (ids, all, key) => ids.map((id) => all.find((x) => x[key] === id)).filter(Boolean);
+  return readGroups().map((group) => ({
+    ...group,
+    playlists: pick(group.playlists, library.playlists, 'playlist_id'),
+    videos: pick(group.videos, videos, 'external_id'),
+  }));
 };
 
-// Get all groups for the current user, including their items (playlists and videos).
-export const getAllUserGroupsWithItems = async () => {
-  const favorites = await fetchGroupByName('favorites');
-  return { status: 'success', groups: [favorites.group] };
-};
-
-// Get the names of all groups for the current user.
-export const getUserGroupNames = async () => {
-  return { status: 'success', groups: ['favorites'] };
-};
-
-// Get a specific group by name
-export const fetchGroupByName = async (groupName) => {
-  if (groupName !== 'favorites') {
-    return { status: 'failed', reason: 'Offline mode supports only favorites group' };
+export const createGroup = (name, description = '') => {
+  const groups = readGroups();
+  if (!name.trim()) throw new Error('Please enter a group name.');
+  if (groups.some((g) => sameName(g.group_name, name))) {
+    throw new Error(`You already have a group called "${name.trim()}".`);
   }
-  // Build favorites group from localStorage + accessible playlists
-  const ids = readFavoritesIds();
-  const data = await fetchVideoMetadata();
-  const playlists = (data.playlists || []).filter(p => ids.includes(p.playlist_id));
-  const group = {
-    group_id: 1,
-    group_name: 'favorites',
-    description: 'favorites',
-    playlists,
+  db.write('groups', [...groups, {
+    group_id: Math.max(...groups.map((g) => g.group_id)) + 1,
+    group_name: name.trim(),
+    description: description.trim(),
+    playlists: [],
     videos: [],
-    updated_at: new Date().toISOString()
-  };
-  return { status: 'success', group };
+    updated_at: new Date().toISOString(),
+  }]);
 };
 
-// Create a new group
-export const createGroup = async (groupData) => {
-  if ((groupData.group_name || '').toLowerCase() !== 'favorites') {
-    return { status: 'failed', reason: 'Custom groups are not available offline' };
-  }
-  // Initialize favorites store if needed
-  writeFavoritesIds(readFavoritesIds());
-  notifyFavoritesChanged();
-  return { status: 'success', message: 'Favorites initialized' };
+export const deleteGroup = (groupName) => {
+  if (sameName(groupName, FAVORITES)) throw new Error('Favorites cannot be deleted.');
+  db.write('groups', readGroups().filter((g) => !sameName(g.group_name, groupName)));
 };
 
-// Add an item to a group
-export const addItemToGroup = async (groupName, itemType, itemId) => {
-  if (groupName !== 'favorites' || itemType !== 'playlist') {
-    return { status: 'failed', reason: 'Only playlist favorites supported offline' };
-  }
-  const ids = readFavoritesIds();
-  if (!ids.includes(itemId)) ids.push(itemId);
-  writeFavoritesIds(ids);
-  notifyFavoritesChanged();
-  return { status: 'success', message: 'Added to favorites' };
+const listFor = (itemType) => (itemType === 'playlist' ? 'playlists' : 'videos');
+
+/** itemId is a playlist_id for playlists and a YouTube id for videos. */
+export const addItemToGroup = (groupName, itemType, itemId) => {
+  const list = listFor(itemType);
+  changeGroup(groupName, (group) => {
+    if (group[list].includes(itemId)) throw new Error(`That ${itemType} is already in "${group.group_name}".`);
+    return { [list]: [...group[list], itemId] };
+  });
 };
 
-// Remove an item from a group
-export const removeItemFromGroup = async (groupName, itemType, itemId) => {
-  if (groupName !== 'favorites' || itemType !== 'playlist') {
-    return { status: 'failed', reason: 'Only playlist favorites supported offline' };
-  }
-  const ids = readFavoritesIds().filter(id => id !== itemId);
-  writeFavoritesIds(ids);
-  notifyFavoritesChanged();
-  return { status: 'success', message: 'Removed from favorites' };
+export const removeItemFromGroup = (groupName, itemType, itemId) => {
+  const list = listFor(itemType);
+  changeGroup(groupName, (group) => ({ [list]: group[list].filter((id) => id !== itemId) }));
 };
 
-// Switch the order of two items within a group.
-export const switchGroupItemOrder = async (groupName, itemType, order1, order2) => {
-  return { status: 'failed', reason: 'Ordering not supported offline' };
-};
+export const isFavoritePlaylist = (playlistId) =>
+  readGroups().find((g) => sameName(g.group_name, FAVORITES)).playlists.includes(playlistId);
 
-// Deletes a specific group by its name.
-export const deleteGroup = async (groupName) => {
-  if (groupName !== 'favorites') {
-    return { status: 'failed', reason: 'Custom groups not supported offline' };
-  }
-  // Clear favorites
-  writeFavoritesIds([]);
-  notifyFavoritesChanged();
-  return { status: 'success', message: 'Favorites cleared' };
-};
-
-// Initialize favorites group
-export const initializeFavorites = async () => {
-  writeFavoritesIds(readFavoritesIds());
-  const res = await fetchGroupByName('favorites');
-  return res.group;
-};
-
-// Toggle playlist in favorites (add if not present, remove if present)
-export const togglePlaylistInFavorites = async (playlist) => {
-  await initializeFavorites(); 
-  const favoritesResponse = await fetchGroupByName('favorites');
-  if (favoritesResponse.status !== 'success') {
-    return { status: 'failed', reason: 'Failed to read favorites' };
-  }
-  const favorites = favoritesResponse.group;
-  const isPlaylistInFavorites = favorites.playlists && favorites.playlists.some(p => p.playlist_id === playlist.playlist_id);
-  if (isPlaylistInFavorites) {
-    await removeItemFromGroup('favorites', 'playlist', playlist.playlist_id);
-    isRefreshingFavorites = true;
-    notifyFavoritesChanged();
-    return { status: 'success', action: 'removed', message: `Removed playlist ${playlist.playlist_name} from favorites` };
-  } else {
-    await addItemToGroup('favorites', 'playlist', playlist.playlist_id);
-    isRefreshingFavorites = true;
-    notifyFavoritesChanged();
-    return { status: 'success', action: 'added', message: `Added playlist ${playlist.playlist_name} to favorites` };
-  }
-};
-
-// Toggle video in favorites
-export const toggleVideoInFavorites = async (video) => {
-  return { status: 'failed', reason: 'Video favorites not supported offline' };
-};
-
-// Force a refresh of the favorites data
-export const refreshFavorites = () => {
-  isRefreshingFavorites = true;
-  console.log('Favorites refresh requested for next fetch');
+export const toggleFavoritePlaylist = (playlistId) => {
+  const change = isFavoritePlaylist(playlistId) ? removeItemFromGroup : addItemToGroup;
+  change(FAVORITES, 'playlist', playlistId);
 };

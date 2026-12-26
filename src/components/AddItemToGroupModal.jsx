@@ -1,298 +1,117 @@
-import React, { useState, useEffect } from 'react';
-import { useSelector } from 'react-redux';
+import { useState } from 'react';
+import { toast } from 'react-toastify';
+import useOfflineData from '../hooks/useOfflineData';
+import { GENERIC, listVideos } from '../offline/library';
+import { addItemToGroup } from '../services/groupService';
+import { loadLibrary } from '../services/libraryService';
+import { getCurrentUser } from '../services/profileService';
 import Spinner from './Spinner';
 import StackedThumbnails from './StackedThumbnails';
-import { addItemToGroup } from '../services/groupService';
+import Thumbnail from './Thumbnail';
 import '../styles/AddItemToGroupModal.css';
 
-const AddItemToGroupModal = ({ groupName, onClose, onSuccess }) => {
-  const [activeTab, setActiveTab] = useState('myPlaylists');
-  const [isLoading, setIsLoading] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedItem, setSelectedItem] = useState(null);
-  const [message, setMessage] = useState(null);
-  
-  // Get playlists and videos from Redux store
-  const { 
-    myPlaylists = [], 
-    otherPlaylists = [], 
-    myGenericVideos = [], 
-    otherGenericVideos = [] 
-  } = useSelector(state => state.dashboard);
-  useEffect(() => {
-    console.log("Modal loaded with playlists:", { myPlaylists, otherPlaylists });
-    // Check playlist items structure for debugging
-    if (myPlaylists.length > 0) {
-      console.log("Sample playlist items:", myPlaylists[0].playlist_items);
-      
-      // Print first few items to see their structure
-      if (Array.isArray(myPlaylists[0].playlist_items) && myPlaylists[0].playlist_items.length > 0) {
-        console.log("First playlist item details:", myPlaylists[0].playlist_items[0]);
-        console.log("Fields available in first item:", 
-          Object.keys(myPlaylists[0].playlist_items[0]).join(", "));
-      }
-    }
-  }, [myPlaylists, otherPlaylists]);
-
-  // Filter items based on search query
-  const filteredItems = {
-    myPlaylists: myPlaylists.filter(playlist => 
-      searchQuery === '' || 
-      playlist.playlist_name.toLowerCase().includes(searchQuery.toLowerCase())
-    ),
-    otherPlaylists: otherPlaylists.filter(playlist => 
-      searchQuery === '' || 
-      playlist.playlist_name.toLowerCase().includes(searchQuery.toLowerCase())
-    ),
-    myVideos: myGenericVideos.filter(video => 
-      searchQuery === '' || 
-      video.video_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      video.subject?.toLowerCase().includes(searchQuery.toLowerCase())
-    ),
-    otherVideos: otherGenericVideos.filter(video => 
-      searchQuery === '' || 
-      video.video_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      video.subject?.toLowerCase().includes(searchQuery.toLowerCase())
-    )
+const loadChoices = async () => {
+  const [library, user] = await Promise.all([loadLibrary(), getCurrentUser()]);
+  const playlists = library.playlists
+    .filter((p) => p.playlist_name !== GENERIC)
+    .map((p) => ({
+      id: p.playlist_id,
+      type: 'playlist',
+      title: p.playlist_name,
+      owner: p.playlist_owner_name,
+      detail: `${p.playlist_items.length} videos`,
+      isMine: p.playlist_owner_id === user.user_id,
+      videos: p.playlist_items,
+    }));
+  const videos = listVideos(library).map((v) => ({
+    id: v.external_id,
+    type: 'video',
+    title: v.video_name,
+    owner: v.upload_by,
+    detail: v.length,
+    subject: v.subject,
+  }));
+  return {
+    'My Playlists': playlists.filter((p) => p.isMine),
+    'Public Playlists': playlists.filter((p) => !p.isMine),
+    Videos: videos,
   };
+};
 
-  const handleTabChange = (tab) => {
-    setActiveTab(tab);
-    setSelectedItem(null);
-  };
+const AddItemToGroupModal = ({ groupName, onClose }) => {
+  const [activeTab, setActiveTab] = useState('My Playlists');
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const { data: choices, error } = useOfflineData(loadChoices);
 
-  const handleItemSelect = (item) => {
-    setSelectedItem(item);
-  };
+  const matching = (tab) => (choices?.[tab] || []).filter((item) =>
+    `${item.title} ${item.subject || ''}`.toLowerCase().includes(search.toLowerCase()));
 
-  const handleAddItem = async () => {
-    if (!selectedItem) {
-      setMessage({ type: 'error', text: 'Please select an item first.' });
-      return;
-    }
-
-    setIsLoading(true);
-    setMessage(null);
-
+  const handleAdd = () => {
     try {
-      // Determine if this is a playlist or video and get the appropriate ID
-      const itemType = activeTab.includes('Playlists') ? 'playlist' : 'video';
-      const itemId = itemType === 'playlist' ? selectedItem.playlist_id : selectedItem.video_id;
-      
-      const response = await addItemToGroup(groupName, itemType, itemId);
-      
-      if (response.status === 'success') {
-        setMessage({ type: 'success', text: response.message || `Successfully added to "${groupName}"!` });
-        // Notify parent component to refresh the group list
-        if (onSuccess) {
-          setTimeout(() => {
-            onSuccess();
-          }, 1500); // Give user time to see success message before closing
-        }
-      } else {
-        setMessage({ type: 'error', text: response.reason || 'Failed to add item to group.' });
-      }
-    } catch (error) {
-      console.error('Error adding item to group:', error);
-      setMessage({ 
-        type: 'error', 
-        text: error.message || 'An error occurred while adding the item to the group.' 
-      });
-    } finally {
-      setIsLoading(false);
+      addItemToGroup(groupName, selected.type, selected.id);
+      toast.success(`"${selected.title}" added to ${groupName}.`);
+      onClose();
+    } catch (failure) {
+      toast.error(failure.message);
     }
   };
 
-  const getVideoThumbnail = (videoId) => {
-    return `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`;
-  };
-
-  const renderItems = () => {
-    let items = [];
-    let itemType = '';
-
-    switch (activeTab) {
-      case 'myPlaylists':
-        items = filteredItems.myPlaylists;
-        itemType = 'playlist';
-        break;
-      case 'otherPlaylists':
-        items = filteredItems.otherPlaylists;
-        itemType = 'playlist';
-        break;
-      case 'myVideos':
-        items = filteredItems.myVideos;
-        itemType = 'video';
-        break;
-      case 'otherVideos':
-        items = filteredItems.otherVideos;
-        itemType = 'video';
-        break;
-      default:
-        break;
-    }
-
-    if (items.length === 0) {
-      return (
-        <div className="no-items-message">
-          {searchQuery ? 'No matching items found.' : 'No items available.'}
-        </div>
-      );
-    }
-
-    if (itemType === 'playlist') {
-      return (
-        <div className="items-grid">
-          {items.map(playlist => {            // Ensure playlist_items exists and has the right structure for StackedThumbnails
-            const playlistItems = Array.isArray(playlist.playlist_items) 
-              ? playlist.playlist_items.map(item => {
-                  // Create a normalized structure for the StackedThumbnails component
-                  // Handle all possible field variations to be resilient to data structure changes
-                  return {
-                    video_id: item.video_id || item.playlist_item_id || item.id || '',
-                    external_id: item.external_id || item.youtube_id || '',
-                    video_name: item.video_name || item.name || item.subject || 'Untitled'
-                  };
-                }).filter(item => item.external_id) // Only keep items with a valid external_id
-              : [];
-                
-            // Log converted playlist items for debugging
-            console.log("Converted playlist items for StackedThumbnails:", playlistItems);
-                
-            return (
-              <div 
-                key={playlist.playlist_id} 
-                className={`item-card ${selectedItem && selectedItem.playlist_id === playlist.playlist_id ? 'selected' : ''}`}
-                onClick={() => handleItemSelect(playlist)}
-              >                <div className="item-thumbnail">
-                  <StackedThumbnails videos={playlistItems} />
-                  {playlistItems.length === 0 && (
-                    <div className="no-thumbnails-message">
-                      No video thumbnails available
-                    </div>
-                  )}
-                </div>
-                <div className="item-details">
-                  <h3 className="item-title">{playlist.playlist_name}</h3>
-                  <div className="item-meta">
-                    <span className="item-owner">By: {playlist.playlist_owner_name}</span>
-                    <span className="item-count">{playlist.playlist_items?.length || 0} videos</span>
-                  </div>
-                  <div className="item-permission">
-                    Permission: {playlist.playlist_permission || 'private'}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      );
-    } else {
-      return (
-        <div className="items-grid">
-          {items.map(video => (
-            <div 
-              key={video.video_id} 
-              className={`item-card ${selectedItem && selectedItem.video_id === video.video_id ? 'selected' : ''}`}
-              onClick={() => handleItemSelect(video)}
-            >
-              <div className="item-thumbnail video-thumbnail">
-                <img 
-                  src={getVideoThumbnail(video.external_id)} 
-                  alt={video.video_name} 
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = 'https://via.placeholder.com/320x180?text=No+Thumbnail';
-                  }}
-                />
-                <span className="video-duration">{video.length}</span>
-              </div>
-              <div className="item-details">
-                <h3 className="item-title">{video.video_name}</h3>
-                <div className="item-meta">
-                  <span className="item-owner">By: {video.upload_by}</span>
-                  {video.subject && <span className="item-subject">Subject: {video.subject}</span>}
-                </div>
-                <div className="item-description">{video.description}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      );
-    }
-  };
-
+  const items = matching(activeTab);
   return (
     <div className="modal-backdrop">
-      <div className="add-item-modal">
+      <div className="add-item-modal" role="dialog" aria-modal="true" aria-label={`Add Item to ${groupName}`}>
         <div className="modal-header">
-          <h2>Add Item to "{groupName}"</h2>
-          <button className="close-button" onClick={onClose}>×</button>
+          <h2>Add Item to &quot;{groupName}&quot;</h2>
+          <button type="button" className="close-button" onClick={onClose} aria-label="Close">×</button>
         </div>
-        
         <div className="search-bar">
-          <input
-            type="text"
-            placeholder="Search..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+          <input type="text" placeholder="Search..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        
         <div className="tabs">
-          <button 
-            className={`tab-button ${activeTab === 'myPlaylists' ? 'active' : ''}`}
-            onClick={() => handleTabChange('myPlaylists')}
-          >
-            My Playlists ({filteredItems.myPlaylists.length})
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'otherPlaylists' ? 'active' : ''}`}
-            onClick={() => handleTabChange('otherPlaylists')}
-          >
-            Public Playlists ({filteredItems.otherPlaylists.length})
-          </button>
-          {/*<button 
-            className={`tab-button ${activeTab === 'myVideos' ? 'active' : ''}`}
-            onClick={() => handleTabChange('myVideos')}
-          >
-            My Videos ({filteredItems.myVideos.length})
-          </button>
-          <button 
-            className={`tab-button ${activeTab === 'otherVideos' ? 'active' : ''}`}
-            onClick={() => handleTabChange('otherVideos')}
-          >
-            Public Videos ({filteredItems.otherVideos.length})
-          </button>
-          */}
+          {['My Playlists', 'Public Playlists', 'Videos'].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              className={`tab-button ${activeTab === tab ? 'active' : ''}`}
+              onClick={() => { setActiveTab(tab); setSelected(null); }}
+            >
+              {tab} ({matching(tab).length})
+            </button>
+          ))}
         </div>
-        
         <div className="modal-body">
-          {isLoading && <div className="overlay-spinner"><Spinner size="medium" /></div>}
-          {renderItems()}
-        </div>
-        
-        {message && (
-          <div className={`message ${message.type}`}>
-            {message.text}
+          {!choices && !error && <div className="overlay-spinner"><Spinner size="medium" /></div>}
+          {error && <div className="no-items-message">{error.message}</div>}
+          {choices && items.length === 0 && (
+            <div className="no-items-message">{search ? 'No matching items found.' : 'No items available.'}</div>
+          )}
+          <div className="items-grid">
+            {items.map((item) => (
+              <div
+                key={item.id}
+                className={`item-card ${selected?.id === item.id ? 'selected' : ''}`}
+                onClick={() => setSelected(item)}
+              >
+                <div className={`item-thumbnail ${item.type === 'video' ? 'video-thumbnail' : ''}`}>
+                  {item.type === 'playlist'
+                    ? <StackedThumbnails videos={item.videos} />
+                    : <Thumbnail videoId={item.id} title={item.title} quality="mqdefault" />}
+                </div>
+                <div className="item-details">
+                  <h3 className="item-title">{item.title}</h3>
+                  <div className="item-meta">
+                    <span className="item-owner">By: {item.owner}</span>
+                    <span className="item-count">{item.detail}</span>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-        )}
-        
+        </div>
         <div className="modal-footer">
-          <button 
-            className="cancel-button" 
-            onClick={onClose}
-            disabled={isLoading}
-          >
-            Cancel
-          </button>
-          <button 
-            className="add-button" 
-            onClick={handleAddItem}
-            disabled={!selectedItem || isLoading}
-          >
-            {isLoading ? 'Adding...' : 'Add to Group'}
-          </button>
+          <button type="button" className="cancel-button" onClick={onClose}>Cancel</button>
+          <button type="button" className="add-button" onClick={handleAdd} disabled={!selected}>Add to Group</button>
         </div>
       </div>
     </div>

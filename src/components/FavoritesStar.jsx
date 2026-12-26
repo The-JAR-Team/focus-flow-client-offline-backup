@@ -1,85 +1,33 @@
-import React, { useState, useEffect } from 'react';
-import { fetchGroupByName, togglePlaylistInFavorites } from '../services/groupService';
-import { subscribeFavorites } from '../services/favoritesCache';
+import { useSyncExternalStore } from 'react';
+import { toast } from 'react-toastify';
+import { isFavoritePlaylist, toggleFavoritePlaylist } from '../services/groupService';
+import { db } from '../services/localDb';
 import '../styles/FavoritesStar.css';
 
-const FavoritesStar = ({ playlist, size = 'medium', onToggle = null }) => {
-  // Local state for favorite status
-  const [isFavorite, setIsFavorite] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  // Check if this playlist is in favorites when component mounts
-  useEffect(() => {
-    const checkFavoriteStatus = async () => {
-      // Validate playlist data
-      if (!playlist || !playlist.playlist_id) {
-        console.error("Invalid playlist data provided to FavoritesStar:", playlist);
-        setIsLoading(false);
-        return;
-      }
-      
-      try {
-        setIsLoading(true);
-        const response = await fetchGroupByName('favorites');
-        if (response.status === 'success') {
-          const isInFavorites = response.group.playlists.some(
-            p => p.playlist_id === playlist.playlist_id
-          );
-          setIsFavorite(isInFavorites);
-        }
-      } catch (error) {
-        console.error('Error checking favorite status:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    
-    // Initial check
-    checkFavoriteStatus();
-    
-    // Subscribe to favorites changes
-    const unsubscribe = subscribeFavorites(() => {
-      checkFavoriteStatus();
-    });
-    
-    // Cleanup subscription
-    return () => unsubscribe();
-  }, [playlist.playlist_id]);
-  
-  const handleToggleFavorite = async (e) => {
-    e.stopPropagation(); // Prevent triggering parent click events (like playlist selection)
-    
-    if (isLoading || !playlist || !playlist.playlist_id) return;
-    
-    // Optimistic UI update
-    setIsFavorite(!isFavorite);
-    
+const FavoritesStar = ({ playlistId }) => {
+  const isFavorite = useSyncExternalStore(db.subscribe, () => isFavoritePlaylist(playlistId));
+
+  const handleToggle = (e) => {
+    e.stopPropagation(); // the card behind it opens the playlist
     try {
-      // Update backend
-      const result = await togglePlaylistInFavorites(playlist);
-      
-      // If callback provided, notify parent component of the change
-      if (onToggle) {
-        onToggle(result.action === 'added', playlist.playlist_id);
-      }
+      toggleFavoritePlaylist(playlistId);
     } catch (error) {
-      // Revert UI state if operation failed
-      console.error('Failed to toggle favorite status:', error);
-      setIsFavorite(isFavorite);
-      
-      // Could add a toast notification here to inform the user
+      toast.error(error.message);
     }
   };
-  
-  const sizeClass = `star-${size}`;
-  
+
+  const label = isFavorite ? 'Remove from favorites' : 'Add to favorites';
   return (
-    <div 
-      className={`favorite-star ${sizeClass} ${isFavorite ? 'favorite' : ''} ${isLoading ? 'loading' : ''}`}
-      onClick={handleToggleFavorite}
-      title={isFavorite ? "Remove from favorites" : "Add to favorites"}
+    <button
+      type="button"
+      className={`favorite-star star-medium ${isFavorite ? 'favorite' : ''}`}
+      onClick={handleToggle}
+      title={label}
+      aria-label={label}
+      aria-pressed={isFavorite}
     >
       ★
-    </div>
+    </button>
   );
 };
 

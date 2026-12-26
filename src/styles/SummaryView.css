@@ -45,7 +45,7 @@
 }
 
 .back-to-trivia,
-.back-to-trivia-list {
+.navigation-links .back-to-trivia-list {
   color: #007bff;
   text-decoration: none;
   font-size: 0.9rem;
@@ -91,6 +91,10 @@
   flex-grow: 1;
 }
 
+.time-range a {
+  color: inherit;
+}
+
 .time-range {
   font-size: 0.9rem;
   color: #adb5bd;
@@ -99,6 +103,10 @@
 }
 
 .expand-icon {
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
   transition: transform 0.3s;
 }
 

@@ -1,161 +1,77 @@
-Visit out site now!
-https://the-jar-team.github.io/focus-flow-client/
+# FocusFlow (offline edition)
 
-# FocusFlow
+FocusFlow turns passive video watching into active learning. It follows your attention through the webcam, and when you drift off it pauses the video and asks you about what was just explained.
 
-FocusFlow is a web-based platform designed to turn passive video lectures into an interactive, personalized learning experience. Using real-time AI-driven engagement detection, quizzes, and analytics, FocusFlow ensures that learners stay on track and educators receive actionable feedback.
+This edition needs no server and no account. The playlists, quizzes, summaries and AI models ship with the app, and everything you do is saved in your own browser.
 
-## 🌟 Features
+**Live site:** https://the-jar-team.github.io/focus-flow-client-offline-backup/
 
-- **Interactive Video Player**: Advanced video player with AI-powered engagement features
-- **Real-time Quizzes**: Pop-up quizzes during video playback to maintain engagement
-- **Summary Timeline**: Visual timeline showing key moments and engagement points
-- **Playlist Management**: Organize videos into custom playlists
-- **User Dashboard**: Comprehensive dashboard showing your videos and playlists
-- **Analytics**: Track learning progress and engagement metrics
-- **Guest Access**: Try the platform without registration
+> The videos themselves still stream from YouTube, so playing them needs an internet connection.
 
-## 📖 How to Use FocusFlow
+## Features
 
-### 1. Getting Started
+- **Attention tracking.** Pause and ask a question when you look away, or when the AI model scores your focus as low. You can also turn the camera off.
+- **Quizzes.** Every captioned video has a quiz in English and Hebrew, with an explanation and a link to the moment in the video. Practise only the questions you got wrong.
+- **Summaries.** Timed summaries next to the player, on their own page, or for a whole playlist at once.
+- **Playlists and groups.** Create your own, add any embeddable YouTube video, and star favourites.
+- **Progress.** Resume where you stopped, see your streak and quiz results, and compare your focus between viewings.
+- **Backup.** *My Account* exports everything to a file and imports it in another browser.
 
-**Login Options:**
-- **Regular Login**: Create an account and sign in with your credentials
-- **Guest Access**: Click "Continue as Guest" to try the platform without registration
+### Privacy
 
-![Login Screen](https://i.imgur.com/c3PaEuQ.png)
-*Login interface with guest access option*
+Webcam frames are processed on your device and are never uploaded or stored. Only the resulting focus scores are saved, in your browser.
 
-### 2. Dashboard Overview
+## Run it
 
-After logging in, you'll see your personal dashboard with:
-- **My Videos**: Videos you've uploaded
-- **My Playlists**: Your custom playlists
-- **Other Videos**: Public videos from other users
-- **Other Playlists**: Public playlists you can explore
+You need Node.js 22 or newer.
 
-![Dashboard](https://i.imgur.com/xVPJtSM.png)
-*Main dashboard showing your videos, playlists, and available content*
-
-### 3. Adding Videos
-
-To upload a new video:
-
-1. Click the **"Add Video"** button on your dashboard
-2. Fill in the video details:
-   - **Title**: Give your video a descriptive name
-   - **Description**: Add details about the video content
-   - **Video Link**: Any link from youtube or his id
-3. Click **"Upload"** to process and add your video
-
-![Add Video](https://i.imgur.com/p5fnuHC.png)
-*Video upload interface with metadata and privacy settings*
-
-**Supported Features:**
-- choose to which playlist to add
-- add youtube video link
-- Automatic processing and optimization
-
-### 4. Video Player Features
-
-FocusFlow's advanced video player includes several interactive features:
-
-![Video Player](https://i.imgur.com/TbgZyJw.png)
-*Advanced video player with AI-powered quizzes and engagement features*
-
-#### 🎯 Pop-up Quizzes
-- **Automatic Quizzes**: AI-generated quizzes appear at strategic moments during video playback
-- **Engagement Detection**: Quizzes are triggered based on content analysis and engagement patterns
-- **Instant Feedback**: Get immediate results and explanations for quiz answers
-- **Progress Tracking**: Quiz performance is tracked for analytics
-
-![Quiz Feature](https://i.imgur.com/1LI7NDG.png)
-*Real-time quiz appearing during video playback*
-
-#### 📊 Summary Timeline
-- **Visual Timeline**: See a visual representation of the video content below the player
-- **Key Moments**: Important sections are highlighted on the timeline
-- **Quick Navigation**: Click on timeline segments to jump to specific moments
-- **Progress Indicators**: Track your viewing progress and completion status
-
-![Timeline](https://i.imgur.com/L72svhO.png)
-*Visual timeline showing key moments and engagement points*
-
-### 5. Playlist Management
-
-**Creating Playlists:**
-1. Navigate to the playlist section
-2. Click "Create New Playlist"
-3. Add title, description, and privacy settings
-4. Add videos by searching or selecting from your library
-
-![Playlist](https://i.imgur.com/WEyBT2k.png)
-*Create Playlist*
-
-
-**Managing Playlists:**
-- Add or remove videos anytime
-- Share public playlists with others
-- Track playlist completion progress
-
-![Playlist](https://i.imgur.com/rYiNGmw.png)
-*Make the playlist public of unlisted and share it*
-
-### 6. Analytics & Progress Tracking
-
-Monitor your learning progress with:
-- **Engagement Metrics**: See how engaged you are during videos
-- **Quiz Performance**: Track your quiz scores and improvement
-- **Viewing History**: Review what you've watched and when
-- **Completion Rates**: Monitor your progress through playlists and courses
-
-![Analytics](https://i.imgur.com/wdMhrHh.png)
-*Progress tracking and engagement analytics*
-
-## 🛠️ Technical Architecture
-
-### Frontend Technologies
-- **React**: Modern JavaScript framework for building user interfaces
-- **Redux**: State management for complex application data
-- **React Router**: Navigation and routing
-- **CSS Modules**: Styled components and responsive design
-
-### Key Components
-- **Login/Register**: User authentication system
-- **Dashboard**: Main hub for content discovery
-- **VideoPlayer**: Advanced player with AI integration
-- **AddVideo**: Video upload and management
-- **Playlist**: Playlist creation and management
-
-### State Management
-- **User Data**: Managed through Redux userSlice
-- **Dashboard Data**: Centralized dashboard state management
-- **Video State**: Real-time video playback and interaction state
-
-## 🔧 Development
-
-### Project Structure
-```
-src/
-├── components/          # React components
-├── services/           # API and external services
-├── redux/             # Redux store and slices
-├── styles/            # CSS and styling files
-└── utils/             # Utility functions
+```bash
+npm install
+npm run dev
 ```
 
-## 🤝 Contributing
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Start the development server |
+| `npm run build` | Build the site into `dist/` |
+| `npm run preview` | Serve the built site locally |
+| `npm run deploy` | Build and publish to GitHub Pages |
+| `npm test` | Run the tests, including a check of all bundled data |
+| `npm run lint` | Check the code style |
+| `npm run check-content` | Check every quiz and summary file |
+| `npm run generate` | Create missing quizzes and summaries |
 
-1. Fork the repository
-2. Create a feature branch
-3. Commit your changes
-4. Push to the branch
-5. Open a Pull Request
+The webcam works only on `localhost` or over HTTPS. That is a browser rule.
 
-## 📞 Support
+## Add videos to the app
 
-For support or questions about FocusFlow, please contact our development team or create an issue in the repository.
+1. Add the video to a playlist in `public/offline/accessible..json`. Give it a new `playlist_item_id`, and a new `video_id` unless the video is already in another playlist.
+2. Copy `.env.example` to `.env` and put your Claude API key in `API_KEY_ANTHROPIC`. The file is ignored by git. Never commit a key.
+3. Run `npm run generate`.
 
----
+The generator reads the video's YouTube captions and asks Claude Sonnet 5.6 to write a quiz and a summary in English and Hebrew. A video without captions gets neither. Files that already exist are skipped, so you can stop and run it again.
 
-*Transform your learning experience with FocusFlow - Where passive viewing becomes active learning.*
+```bash
+npm run generate -- --dry-run                       # list what is missing, free
+npm run generate -- --video VIDEO_ID                # one video
+npm run generate -- --type summary --lang Hebrew    # one kind
+npm run generate -- --video VIDEO_ID --force        # replace existing files
+```
+
+It prints the cost at the end. As a guide, a 5 minute video costs about $0.11. If Claude Sonnet 5.6 declines a request for safety reasons, the API may answer with another Claude model; the script says so when that happens.
+
+## How it is put together
+
+```
+public/offline/     Playlists, quizzes and summaries (JSON)
+public/models/      Engagement models (ONNX)
+scripts/            Asset setup, content generator and checks
+src/offline/        Logic without React or browser APIs, covered by tests/
+src/services/       Reading and saving data in this browser
+src/hooks/          Camera, engagement and playback hooks
+src/components/     Pages and interface
+```
+
+`npm run dev` and `npm run build` first copy the MediaPipe face model out of `node_modules` and write `public/offline/content-index.json`. Both are generated and ignored by git.
+
+The engagement models are described in [EngagementMonitor.README.md](src/components/EngagementMonitor.README.md).

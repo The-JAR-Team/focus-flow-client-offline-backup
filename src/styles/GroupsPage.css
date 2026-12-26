@@ -333,7 +333,7 @@
   border-radius: 6px;
 }
 
-.item-card {
+.item-list .item-card {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -345,18 +345,18 @@
   border-left: 4px solid transparent;
 }
 
-.item-card:hover {
+.item-list .item-card:hover {
   background-color: #f1f5f9;
   border-left-color: #0ea5e9;
 }
 
 /* Styles for playlist items specifically to accommodate StackedThumbnails */
-.playlist-item-card {
+.item-list .playlist-item-card {
   align-items: flex-start; /* Align items to the top if StackedThumbnails makes card taller */
   border-left-color: #8b5cf6; /* Purple for playlists */
 }
 
-.video-item-card {
+.item-list .video-item-card {
   border-left-color: #f97316; /* Orange for videos */
 }
 

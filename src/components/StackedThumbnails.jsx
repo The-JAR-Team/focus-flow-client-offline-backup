@@ -1,81 +1,55 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import Thumbnail from './Thumbnail';
 
-const StackedThumbnails = ({ videos = [], maxThumbnails = 3 }) => {    
-  
-  // Ensure videos is an array and has valid elements
-  const validVideos = Array.isArray(videos) 
-    ? videos.filter(video => {
-        const hasValidId = video && (video.external_id || video.youtube_id);
-        if (!hasValidId && video) {
-          console.warn("Skipping video without external_id or youtube_id:", video);
-        }
-        return hasValidId;
-      }) 
-    : [];
-  
-  //console.log("StackedThumbnails validVideos:", validVideos);
-  
-  // Only take up to maxThumbnails
-  const thumbnails = validVideos.slice(0, maxThumbnails);
+const ROTATIONS = [-25, -12, 0];
+const SPREAD = [-120, -50, 0];
+
+const StackedThumbnails = ({ videos }) => {
   const [hovered, setHovered] = useState(false);
+  const thumbnails = videos.slice(0, 3);
 
-  if (thumbnails.length === 0) {
+  if (!thumbnails.length) {
     return (
-      <div className="stacked-thumbnails empty-thumbnails" style={{ height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ backgroundColor: '#f0f0f0', borderRadius: '4px', padding: '8px', fontSize: '0.9rem' }}>No thumbnails</div>
+      <div className="stacked-thumbnails empty-thumbnails">
+        <div className="no-thumbnails">No videos yet</div>
       </div>
     );
   }
 
-  const rotationAngles = [-25, -12, 0];
-  const hoverTranslateX = [-120, -50, 0];
   return (
     <div
       className="stacked-thumbnails"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      style={{ 
-        position: 'relative',
-        height: '160px',
-        width: '100%',
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center'
-      }} // ensure parent positioning
-    >      {thumbnails.map((video, index) => (
+      style={{
+        position: 'relative', height: 160, width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center',
+      }}
+    >
+      {thumbnails.map((video, index) => (
         <div
-          key={video.video_id || video.playlist_item_id || video.external_id || `thumbnail-${index}`}
+          key={video.playlist_item_id}
           data-index={index}
-          className="stacked-thumbnail"          style={{
-            position: 'absolute', // crucial for centering
+          className="stacked-thumbnail"
+          style={{
+            position: 'absolute',
             top: 0,
             left: '50%',
             zIndex: index,
-            width: '160px',  // Explicit width
-            height: '120px', // Explicit height
+            width: 160,
+            height: 120,
             transform: hovered
-              ? `translateX(calc(-50% + ${hoverTranslateX[index]}px)) rotateZ(${rotationAngles[index]}deg)`
-              : `translateX(calc(-50% + ${index * 5}px)) translateZ(${-(maxThumbnails - index) * 10}px) rotateZ(${index * 2}deg) scale(${1 - index * 0.1})`,
+              ? `translateX(calc(-50% + ${SPREAD[index]}px)) rotateZ(${ROTATIONS[index]}deg)`
+              : `translateX(calc(-50% + ${index * 5}px)) translateZ(${-(3 - index) * 10}px) rotateZ(${index * 2}deg) scale(${1 - index * 0.1})`,
             transition: 'transform 0.5s ease',
             transformOrigin: 'center bottom',
           }}
-        >          <img
-            src={`https://img.youtube.com/vi/${video.external_id || video.youtube_id}/mqdefault.jpg`}
-            alt={video.video_name || video.name || 'Video thumbnail'}
+        >
+          <Thumbnail
+            videoId={video.external_id}
+            title={video.video_name}
+            quality="mqdefault"
             style={{
-              width: '100%',
-              height: '100%',
-              objectFit: 'cover',
-              borderRadius: '4px',
-              boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-            }}            onError={(e) => {
-              console.log(`Error loading thumbnail for ${video.external_id || video.youtube_id}`, video);
-              e.target.onerror = null;
-              e.target.src = 'https://via.placeholder.com/320x180?text=No+Thumbnail';
-              
-              // Add a border to make the placeholder more visible
-              e.target.style.border = '1px solid #ddd';
-              e.target.style.backgroundColor = '#f8f8f8';
+              width: '100%', height: '100%', objectFit: 'cover', borderRadius: 4, boxShadow: '0 2px 4px rgba(0,0,0,0.1)',
             }}
           />
         </div>

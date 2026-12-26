@@ -1,84 +1,80 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
-import VideoPlayer from './VideoPlayer';
+import { useCallback } from 'react';
+import {
+  Link, useNavigate, useParams, useSearchParams,
+} from 'react-router-dom';
+import useOfflineData from '../hooks/useOfflineData';
+import { fetchContentIndex, hasQuiz, hasSummary } from '../services/contentService';
+import { findVideo, getPlaylistById } from '../services/libraryService';
 import Navbar from './Navbar';
+import VideoPlayer from './VideoPlayer';
 import '../styles/VideoPlayerPage.css';
 
+/** /video/:videoId and /playlist/:playlistId/video/:videoId, optionally ?t=seconds */
 function VideoPlayerPage() {
   const { playlistId, videoId } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [videoInfo, setVideoInfo] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  
-  // Get the mode from localStorage (or default to 'pause')
-  //const [mode, setMode] = useState(() => localStorage.getItem('mode') || 'question');
-  const [mode, setMode] = useState('question');
 
-  // Get current playlist information from Redux store
-  const { playlist } = useSelector(state => state.playlist);
+  const load = useCallback(async () => {
+    const [video, playlist, contentIndex] = await Promise.all([
+      findVideo(videoId), playlistId ? getPlaylistById(playlistId) : null, fetchContentIndex(),
+    ]);
+    return { video, playlist, contentIndex };
+  }, [playlistId, videoId]);
+  const { data, error, isLoading } = useOfflineData(load);
 
-  useEffect(() => {
-    // If we have the playlist in redux already
-    if (playlist && playlist.playlist_id === parseInt(playlistId, 10)) {
-      const video = playlist.playlist_items.find(
-        item => item.external_id === videoId
-      );
-      
-      if (video) {
-        setVideoInfo({
-          videoId: video.external_id,
-          subject: video.subject,
-          videoDuration: video.length,
-        });
-        setLoading(false);
-        return;
-      }
-    }
-    
-    // If we don't have the video info, redirect to the playlist page
-    // The user can select the video properly from there
-    navigate(`/playlist/${playlistId}`);
-  }, [playlistId, videoId, playlist, navigate]);
+  const backTo = playlistId ? `/playlist/${playlistId}` : '/dashboard';
+  const backLabel = playlistId ? '← Back to Playlist' : '← Back to Dashboard';
 
-  if (loading) {
+  if (isLoading) {
     return (
       <div className="loading-container">
-        <div className="loading-spinner"></div>
+        <div className="loading-spinner" />
         <p>Loading video...</p>
       </div>
     );
   }
-
-  if (error) {
+  if (error || !data.video) {
     return (
       <div className="error-container">
-        <h2>Error</h2>
-        <p>{error}</p>
-        <button onClick={() => navigate(`/playlist/${playlistId}`)}>
-          Back to Playlist
-        </button>
+        <h2>Video not found</h2>
+        <p>{error ? error.message : 'This video is not in the offline library.'}</p>
+        <button type="button" onClick={() => navigate(backTo)}>{backLabel}</button>
       </div>
     );
   }
+
+  const { video, playlist, contentIndex } = data;
+  const items = playlist?.playlist_items || [];
+  const position = items.findIndex((item) => item.external_id === video.external_id);
+  const next = position === -1 ? null : items[position + 1];
+  const requested = searchParams.get('t');
+  const startAt = requested !== null && Number(requested) >= 0 ? Number(requested) : null;
+
   return (
     <div className="video-player-page">
       <div style={{ padding: '20px' }}>
         <Navbar />
       </div>
       <div className="video-player-content">
-        <button className="back-button" onClick={() => navigate(`/playlist/${playlistId}`)}>
-          ← Back to Playlist
-        </button>
-        
-        {videoInfo && (
-          <VideoPlayer 
-            mode={mode}
-            lectureInfo={videoInfo}
-            userInfo={{ name: 'Test User', profile: 'default' }}
-          />
-        )}
+        <div className="video-page-header">
+          <button type="button" className="back-button" onClick={() => navigate(backTo)}>{backLabel}</button>
+          <h2>{video.video_name}</h2>
+          <div className="video-page-links">
+            {hasQuiz(contentIndex, video.external_id) && (
+              <Link to={`/trivia/${video.external_id}`}>❓ Quiz</Link>
+            )}
+            {hasSummary(contentIndex, video.external_id) && (
+              <Link to={`/trivia/${video.external_id}/summary`}>📝 Summary</Link>
+            )}
+            {next && (
+              <Link to={`/playlist/${playlistId}/video/${next.external_id}`} title={next.video_name}>
+                Next video →
+              </Link>
+            )}
+          </div>
+        </div>
+        <VideoPlayer key={`${video.external_id}-${startAt}`} video={video} startAt={startAt} />
       </div>
     </div>
   );

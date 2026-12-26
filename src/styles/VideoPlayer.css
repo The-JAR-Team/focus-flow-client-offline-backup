@@ -1,69 +1,70 @@
-.video-player {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 20px;
-}
-
-.video-player iframe {
-  width: 640px;
-  height: 390px;
-}
-
-.status-info {
-  margin: 10px 0;
-}
-
-.focus-graph {
-  width: 640px;
-  margin-top: 20px;
-}
-
-/* Flexbox Layout for Centering Video Section */
+/* The player, with the timeline next to it, or below it on narrow screens. */
 .video-player-layout {
   display: flex;
-  justify-content: center; /* Center the video-section horizontally */
-  align-items: flex-start; /* Align items to the top */
-  padding: 20px;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
   width: 100%;
-  box-sizing: border-box;
-  position: relative; /* Needed for absolute positioning of the timeline */
-  min-height: 500px; /* Ensure layout has height for positioning */
 }
 
 .video-section {
-  /* Let the content define the width, primarily the YouTube player */
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 640px; /* Fixed width for the video section */
-  max-width: 100%; /* Ensure it doesn't overflow viewport */
-  flex-shrink: 0; /* Prevent shrinking */
-  /* This section is now centered by the parent's justify-content: center */
+  flex: 0 1 640px;
+  min-width: 0;
 }
 
 .timeline-section {
-  position: absolute;
-  /* Position relative to the video-player-layout container */
-  top: 20px; /* Match parent's padding-top */
-  /* Calculate left position:
-     50% = center of the layout container
-     + 640px / 2 = half the width of the video section (to get to its right edge)
-     + 20px = desired gap
-  */
-  left: calc(50% + (640px / 2) + 20px);
-  height: auto; /* Allow height to be determined by content or props */
-  /* Width is controlled by .timeline-container in QuestionTimeline.css (300px) */
-  /* Ensure it doesn't prevent interaction with elements behind it if needed */
-  z-index: 10; /* Optional: ensure it's above other static content if necessary */
+  flex: 1 1 320px;
+  max-width: 550px;
+  min-width: 0;
+}
+
+.video-frame {
+  width: 100%;
+  aspect-ratio: 640 / 390;
+  background: #000;
+}
+
+.video-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.player-notice {
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-radius: 5px;
+  background: #e7f5ff;
+  color: #1c3d5a;
+  font-size: 0.95rem;
+}
+
+.player-notice.problem {
+  background: #fff4e5;
+  color: #663c00;
+}
+
+.player-notice button {
+  margin-left: 10px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* Ensure items below the player stay within the video section's bounds */
 .status-info,
 .debug-tools,
 .language-options,
-.question-generation-status,
-.results-plot-chart {
+.focus-chart {
   width: 100%; /* Take full width relative to video-section */
   max-width: 640px; /* Limit to player width */
   box-sizing: border-box;
@@ -102,18 +103,36 @@
     margin: 20px 0;
 }
 
-.question-generation-status {
-    margin: 10px 0 20px;
-    text-align: center;
-    font-size: 0.9em;
-    color: #555;
+.focus-chart {
+  margin: 10px 0 20px;
+  padding: 15px;
+  border-radius: 8px;
+  background: #fff;
+  color: #333;
 }
 
-.results-plot-chart {
-    margin: 20px 0; /* Adjust margin */
-    width: 90%;
-    height: 450px;
-    margin: 20px auto;
+.focus-chart-plot {
+  position: relative;
+  height: 260px;
+  margin: 12px 0;
+}
+
+.focus-chart summary {
+  cursor: pointer;
+}
+
+.focus-chart table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-chart th,
+.focus-chart td {
+  padding: 4px 8px;
+  border-bottom: 1px solid #e6e6e6;
+  text-align: left;
 }
 
 /* Modal Styles */
@@ -204,14 +223,6 @@
   background-color: #45a049;
 }
 
-@media (max-width: 700px) {
-  .video-player iframe,
-  .focus-graph {
-    width: 90%;
-    height: auto;
-  }
-}
-
 .control-button {
   margin-top: 10px;
   padding: 8px 16px;
@@ -282,4 +293,33 @@
   background-color: #4caf50;
   border-radius: 4px;
   transition: width 0.3s ease;
+}
+
+.status-toggle-button {
+  margin-top: 15px;
+}
+
+.attention-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  border: none;
+}
+
+.attention-modes legend {
+  margin: 0 auto 8px;
+  font-weight: bold;
+}
+
+.score-interval {
+  display: block;
+  margin-top: 12px;
+}
+
+.score-interval input {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
 }

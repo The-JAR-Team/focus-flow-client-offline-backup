@@ -109,7 +109,7 @@
   gap: 20px;
 }
 
-.item-card {
+.items-grid .item-card {
   border: 1px solid #ddd;
   border-radius: 6px;
   overflow: hidden;
@@ -121,13 +121,13 @@
   flex-direction: column;
 }
 
-.item-card:hover {
+.items-grid .item-card:hover {
   transform: translateY(-3px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
   border-color: #bbb;
 }
 
-.item-card.selected {
+.items-grid .item-card.selected {
   border-color: #007bff;
   box-shadow: 0 0 0 2px rgba(0, 123, 255, 0.25);
 }
@@ -353,6 +353,6 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-.item-card {
+.items-grid .item-card {
   animation: fadeIn 0.3s ease-out;
 }

@@ -115,7 +115,7 @@
   /* Revert to grid layout */
   display: grid;
   /* Increase min column size by 1px */
-  grid-template-columns: repeat(auto-fit, minmax(281px, 1fr)); 
+  grid-template-columns: repeat(auto-fill, minmax(281px, 1fr)); 
   justify-content: center; /* Center items if space allows */
   gap: 30px;
   padding: 20px; 
@@ -309,16 +309,6 @@
 .playlist-info p {
   margin: 5px 0;
   color: #666;
-}
-
-.back-button {
-  margin-bottom: 20px;
-  padding: 6px 12px;
-  border: none;
-  background: #333;
-  color: #fff;
-  cursor: pointer;
-  border-radius: 4px;
 }
 
 .dashboard-container {

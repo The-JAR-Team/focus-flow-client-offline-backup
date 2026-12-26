@@ -1,86 +1,35 @@
-import React from 'react';
-
 function VideoPlayerDebugTools({
-  sensitivity,
-  setSensitivity,
-  handleManualTrigger,
-  handleResetAnsweredQuestions,
-  resetSessionAndGetNewTicket,
-  lectureVideoId,
-  handlePlotResults,
-  showResultsChart,
-  handleToggleTimeline,
-  showTimeline,
-  toggleTimelineType,
-  timelineType,
-  handleAllPlotResults,
-  showAllResultsChart,
+  sensitivity, onSensitivityChange, onTrigger, onResetAnswers,
+  shownChart, onToggleChart, showTimeline, onToggleTimeline, timelineType, onToggleTimelineType,
 }) {
   return (
     <div className="debug-tools">
-      <h3>Debug Tools</h3>
+      <h3>Tools</h3>
       <div className="sensitivity-control">
-        <label> Engagement Sensitivity: {sensitivity}</label>
-        <input
-          type="range"
-          min="0"
-          max="10"
-          value={sensitivity}
-          onChange={e => setSensitivity(+e.target.value)}
-        />
+        <label>
+          Gaze sensitivity: {sensitivity}{' '}
+          <input
+            type="range"
+            min="0"
+            max="10"
+            value={sensitivity}
+            onChange={(e) => onSensitivityChange(Number(e.target.value))}
+          />
+        </label>
       </div>
-      <button 
-        className="debug-button trigger"
-        onClick={handleManualTrigger}
-      >
-        🎯 Trigger Question
+      <button type="button" className="debug-button trigger" onClick={onTrigger}>🎯 Trigger Question</button>
+      <button type="button" className="debug-button" onClick={onResetAnswers}>🔄 Reset Answered Qs</button>
+      <button type="button" className="debug-button" onClick={() => onToggleChart('latest')}>
+        {shownChart === 'latest' ? 'Hide Results' : 'Plot Results'}
       </button>
-      <button 
-        className="debug-button reset-answers"
-        onClick={handleResetAnsweredQuestions}
-      >
-        🔄 Reset Answered Qs
+      <button type="button" className="debug-button" onClick={() => onToggleChart('all')}>
+        {shownChart === 'all' ? 'Hide Comparison' : 'Compare With Past Sessions'}
       </button>
-      <button 
-        className="debug-button reset-ticket"
-        onClick={async () => {
-          try {
-            const newTicket = await resetSessionAndGetNewTicket(lectureVideoId);
-            if (newTicket) {
-              console.log(`✅ New main ticket obtained: ${newTicket}`);
-            } else {
-              console.error('❌ Failed to get new main ticket');
-            }
-          } catch (error) {
-            console.error('❌ Error resetting session:', error);
-          }
-        }}
-      >
-        🎫 Reset Main Ticket
-      </button>
-      <button
-        className="debug-button"
-        onClick={handlePlotResults}
-      >
-        {showResultsChart ? 'Hide Results' : 'Plot Results'}
-      </button>
-      <button
-        className="debug-button"
-        onClick={handleToggleTimeline}
-      >
+      <button type="button" className="debug-button" onClick={onToggleTimeline}>
         {showTimeline ? 'Hide' : 'Show'} Timeline
       </button>
-      <button
-        className="debug-button"
-        onClick={toggleTimelineType}
-      >
+      <button type="button" className="debug-button" onClick={onToggleTimelineType}>
         {timelineType === 'question' ? 'Switch to Summary' : 'Switch to Questions'}
-      </button>
-      <button
-        className="debug-button"
-        onClick={handleAllPlotResults}
-      >
-        {showAllResultsChart ? 'Hide all watcher\'s results' : 'Plot all watchers\' results'}
       </button>
     </div>
   );

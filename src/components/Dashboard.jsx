@@ -1,163 +1,65 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import useOfflineData from '../hooks/useOfflineData';
+import { isInProgress } from '../offline/stats';
+import { fetchContentIndex } from '../services/contentService';
+import { fetchGroups } from '../services/groupService';
+import { getSettings, saveSettings } from '../services/profileService';
+import { loadDashboard } from '../services/statsService';
+import { PlaylistCard, VideoCard } from './Cards';
 import Navbar from './Navbar';
-import VideoPlayer from './VideoPlayer';
-import EyeDebugger from './EyeDebugger';
-import '../styles/Dashboard.css';
-import StackedThumbnails from './StackedThumbnails';
 import Spinner from './Spinner';
-import FavoritesStar from './FavoritesStar';
-import FavoritesList from './FavoritesList';
-import { subscribeFavorites } from '../services/favoritesCache';
-import { useDispatch, useSelector } from 'react-redux';
-import { setSelectedPlaylist } from '../redux/playlistSlice';
-import { setDashboardData } from '../redux/dashboardSlice';
-import { initializeDashboardData } from '../services/dashboardService';
-import { getAllUserGroupsWithItems } from '../services/groupService';
+import '../styles/Dashboard.css';
+
+function Section({ title, children }) {
+  const [isOpen, setIsOpen] = useState(true);
+  return (
+    <div className="dashboard-section">
+      <div className="section-header">
+        <h2 onClick={() => setIsOpen(!isOpen)} className="collapsible-header">
+          {title}
+          <span className={`arrow ${isOpen ? 'expanded' : ''}`}>▼</span>
+        </h2>
+      </div>
+      <div className={`collapsible-content ${isOpen ? 'expanded' : ''}`}>{children}</div>
+    </div>
+  );
+}
+
+const loadAll = async () => {
+  const [dashboard, groups, contentIndex] = await Promise.all([
+    loadDashboard(), fetchGroups(), fetchContentIndex(),
+  ]);
+  return { ...dashboard, groups, contentIndex };
+};
 
 function Dashboard() {
   const navigate = useNavigate();
-  const dispatch = useDispatch();
-  const [eyeDebuggerOn, setEyeDebuggerOn] = useState(false);
-  const [videos, setVideos] = useState([]);
-  const [selectedGroup, setSelectedGroup] = useState('All');
-  const [selectedVideo, setSelectedVideo] = useState(null);
-  // Only question mode is used throughout the app
-  const mode = 'question';
-  const [error, setError] = useState(null);
-  const [isVideoLoading, setIsVideoLoading] = useState(false);
-  const [forceUpdate, setForceUpdate] = useState(false);
-  const [expandedSections, setExpandedSections] = useState({
-    favorites: true,
-    myPlaylists: true,
-    publicPlaylists: true,
-    myVideos: true,
-    publicVideos: true
-  });
-  const [userGroups, setUserGroups] = useState([]);
-  const [selectedGroups, setSelectedGroups] = useState(() => {
-    const savedGroups = localStorage.getItem('selectedGroups');
-    return savedGroups ? new Set(JSON.parse(savedGroups)) : new Set(['favorites']);
-  });
+  const { data, error, retry } = useOfflineData(loadAll, 'library groups progress profile');
+  const [shownGroups, setShownGroups] = useState(() => getSettings().shownGroups || ['favorites']);
 
-  // Check if user is in guest mode (permission level 0)
-  const { currentUser } = useSelector(state => state.user);
-  const isGuestMode = currentUser && currentUser.permission === 0;
-
-  const toggleSection = (section) => {
-    setExpandedSections(prev => ({
-      ...prev,
-      [section]: !prev[section]
-    }));
-  };
-  const dashboardState = useSelector(state => state.dashboard);
-
-  const {
-    myGenericVideos = [],
-    otherGenericVideos = [],
-    myPlaylists = [],
-    otherPlaylists = [],
-    isLoaded } = dashboardState || {}; // Ensure dashboardState itself is not undefined before destructuring
-  useEffect(() => {
-    setTimeout(() => setEyeDebuggerOn(false), 5000);
-  }, []);
-
-  // Initialize dashboard data on component mount - always refresh on load
-  // Also refresh when currentUser changes (e.g., after login)
-  useEffect(() => {
-    if (currentUser) {
-      refreshDashboard();
-    }
-  }, [currentUser]);
-  // Fetch user groups
-  useEffect(() => {
-    const fetchUserGroups = async () => {
-      try {
-        // Offline: no groups API; start with favorites only for logged/guest users
-        setUserGroups([{ group_id: 1, group_name: 'favorites', playlists: [], videos: [] }]);
-        const newExpandedSections = { ...expandedSections, favorites: true };
-        setExpandedSections(newExpandedSections);
-      } catch (error) {
-        console.error('Error initializing groups (offline):', error);
-      }
-    };
-
-    fetchUserGroups();
-  }, [currentUser]);
-
-  console.log('[Dashboard.jsx] dashboardState from useSelector:', dashboardState);
-
-  // Print out the playlist IDs in the dashboardState for debugging
-  useEffect(() => {
-    if (dashboardState && dashboardState.myPlaylists) {
-      console.log('[Dashboard.jsx] Available myPlaylists IDs:',
-        dashboardState.myPlaylists.map(p => p.playlist_id));
-    }
-    if (dashboardState && dashboardState.otherPlaylists) {
-      console.log('[Dashboard.jsx] Available otherPlaylists IDs:',
-        dashboardState.otherPlaylists.map(p => p.playlist_id));
-    }
-  }, [dashboardState]);
-
-  useEffect(() => {
-    if (selectedVideo) {
-      // Video selected, no action needed here
-    }
-  }, [selectedVideo]);
-  const handlePlaylistClick = (playlist) => {
-    dispatch(setSelectedPlaylist(playlist));
-    navigate(`/playlist/${playlist.playlist_id}`);
+  const toggleGroup = (name) => {
+    const next = shownGroups.includes(name)
+      ? shownGroups.filter((shown) => shown !== name)
+      : [...shownGroups, name];
+    setShownGroups(next);
+    saveSettings({ shownGroups: next });
   };
 
-  const handleVideoSelect = (video) => {
-    setSelectedVideo(video);
-  };
-  const toggleGroupSelection = (groupName) => {
-    setSelectedGroups(prev => {
-      const newSet = new Set(prev);
-      if (newSet.has(groupName)) {
-        newSet.delete(groupName);
-      } else {
-        newSet.add(groupName);
-        // Auto-expand when checking a group
-        setExpandedSections(prevExpanded => ({
-          ...prevExpanded,
-          [groupName]: true
-        }));
-      }
-      // Save to localStorage
-      localStorage.setItem('selectedGroups', JSON.stringify([...newSet]));
-      return newSet;
-    });
-  };
-  const refreshDashboard = async (e) => {
-    try {
-      // Force refresh of favorites data
-      const groupService = await import('../services/groupService');
-      if (groupService.refreshFavorites) {
-        groupService.refreshFavorites();
-      }
-
-      // Fetch dashboard data
-      const dashboardData = await initializeDashboardData(currentUser);
-
-      dispatch(setDashboardData({
-        myGenericVideos: dashboardData.myGenericVideos,
-        otherGenericVideos: dashboardData.otherGenericVideos,
-        myPlaylists: dashboardData.myPlaylists,
-        otherPlaylists: dashboardData.otherPlaylists
-      }));
-    } catch (error) {
-      console.error("Error refreshing dashboard:", error);
-    }
+  if (error) {
+    return (
+      <div className="dashboard-container">
+        <Navbar />
+        <div className="dashboard-content">
+          <div className="error-message">
+            <p>The offline library could not be loaded. {error.message}</p>
+            <button type="button" onClick={retry}>Try Again</button>
+          </div>
+        </div>
+      </div>
+    );
   }
-
-  const groups = ['All Lectures', ...new Set(videos.map(v => v.group))];
-  const filteredVideos = selectedGroup === 'All Lectures'
-    ? videos
-    : videos.filter(v => v.group === selectedGroup);
-
-  if (!isLoaded) {
+  if (!data) {
     return (
       <div className="loading-overlay">
         <Spinner size="large" message="Loading your dashboard..." />
@@ -165,319 +67,87 @@ function Dashboard() {
     );
   }
 
+  const { user, groups, contentIndex } = data;
+  const unfinished = data.recentVideos.filter((v) => isInProgress(v.watch_item)).slice(0, 4);
+  const playlistGrid = (playlists) => (
+    <div className="content-grid">
+      {playlists.map((p) => <PlaylistCard key={p.playlist_id} playlist={p} />)}
+    </div>
+  );
+  const videoGrid = (videos) => (
+    <div className="content-grid">
+      {videos.map((v) => <VideoCard key={v.external_id} video={v} contentIndex={contentIndex} />)}
+    </div>
+  );
+
   return (
     <div className="dashboard-container">
       <Navbar />
       <div className="dashboard-content">
-        {currentUser ? (<>
-          <div className="user-greeting">
-            <h1>Hello {currentUser.first_name} {currentUser.last_name}</h1>
-            {isGuestMode && (
-              <div className="guest-mode-notice">
-                <p>You are in Guest Mode. Only public playlists and videos are visible.</p><p> You can't add video , manage groups and manage playlists</p>
-              </div>
-            )}
+        <div className="user-greeting">
+          <h1>Hello {user.first_name} {user.last_name}</h1>
+        </div>
+
+        <div className="group-selection-container">
+          <h3>My Groups</h3>
+          <div className="group-checkboxes">
+            {groups.map(({ group_id: id, group_name: name }) => (
+              <label key={id} className="group-checkbox-label">
+                <input
+                  type="checkbox"
+                  className="group-checkbox"
+                  checked={shownGroups.includes(name)}
+                  onChange={() => toggleGroup(name)}
+                />
+                <span className="group-checkbox-text">{name}</span>
+              </label>
+            ))}
           </div>
-          <button className="back-button" onClick={() => refreshDashboard()}>
-            Refresh Dashboard
-          </button>
-        </>
-        ) : (
-          <div className="login-prompt">
-            <p>{error || 'No user logged in.'}</p>
-            <p>
-              Please <button onClick={() => navigate('/')}>Log in</button> or <button onClick={() => navigate('/register')}>Register</button>.
-            </p>
-          </div>
-        )}        {!selectedVideo ? (
-          <>
+        </div>
 
-            {/* Group Selection Checkboxes - Hide in Guest Mode */}
-            {!isGuestMode && (
-              <div className="group-selection-container">
-                <h3>My Groups</h3>
-                <div className="group-checkboxes">
-                  {userGroups.map(group => (
-                    <label key={group.group_id} className="group-checkbox-label">
-                      <input
-                        type="checkbox"
-                        className="group-checkbox"
-                        checked={selectedGroups.has(group.group_name)}
-                        onChange={() => toggleGroupSelection(group.group_name)}
-                      />
-                      <span className="group-checkbox-text">{group.group_name}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}              {/* Favorites Section - Hide in Guest Mode */}
-            {!isGuestMode && selectedGroups.has('favorites') && (
-              <FavoritesList
-                expanded={expandedSections.favorites}
-                toggleExpand={() => toggleSection('favorites')}
-              />
-            )}
+        {unfinished.length > 0 && (
+          <Section title="Continue Watching">{videoGrid(unfinished)}</Section>
+        )}
 
-            {/* Dynamic Group Sections - Hide in Guest Mode */}
-            {!isGuestMode && userGroups.map(group => {
-              // Skip "favorites" as it's already shown through FavoritesList
-              if (group.group_name === 'favorites' || !selectedGroups.has(group.group_name)) return null;
-
-              return (
-                <div key={group.group_id} className="dashboard-section">
-                  <div className="section-header">
-                    <h2
-                      onClick={() => toggleSection(group.group_name)}
-                      className="collapsible-header"
-                    >
-                      {group.group_name}
-                      <span className={`arrow ${expandedSections[group.group_name] ? 'expanded' : ''}`}>▼</span>
-                    </h2>
-                  </div>
-
-                  <div className={`collapsible-content ${expandedSections[group.group_name] ? 'expanded' : ''}`}>
-                    {/* Playlists in Group Section */}
-                    {group.playlists && group.playlists.length > 0 && (
-                      <div>
-                        <h3>Playlists</h3>
-                        <div className="content-grid group-playlists-grid">
-                          {group.playlists.map(playlist => {                            // Format playlist for consistent handling
-                            const playlistObj = {
-                              playlist_id: playlist.playlist_id,
-                              playlist_name: playlist.playlist_name,
-                              playlist_permission: playlist.permission,
-                              playlist_owner_id: playlist.playlist_owner_id || currentUser.user_id,
-                              playlist_owner_name: playlist.playlist_owner_name || currentUser.first_name + ' ' + currentUser.last_name,
-                              playlist_items: playlist.playlist_items || []
-                            };
-
-                            // Find the full playlist data from Redux store (either myPlaylists or otherPlaylists)
-                            const fullPlaylistData = myPlaylists.find(p => p.playlist_id === playlistObj.playlist_id) ||
-                              otherPlaylists.find(p => p.playlist_id === playlistObj.playlist_id);
-
-                            if (fullPlaylistData) {
-                              // Use the complete data from store, but keep some properties from the group data
-                              playlistObj.playlist_items = fullPlaylistData.playlist_items;
-                              // Also copy any other useful properties from the full data
-                              if (fullPlaylistData.description) {
-                                playlistObj.description = fullPlaylistData.description;
-                              }
-                            }
-
-                            return (
-                              <div
-                                className="playlist-card"
-                                key={playlist.playlist_id}
-                                onClick={() => handlePlaylistClick(playlistObj)}
-                              >
-                                <h4>{playlist.playlist_name}</h4>                                <FavoritesStar
-                                  playlist={playlistObj}
-                                  onToggle={() => setForceUpdate(prev => !prev)}
-                                />
-                                {playlistObj.playlist_items ? (
-                                  <StackedThumbnails videos={playlistObj.playlist_items} />
-                                ) : (
-                                  <div className="stacked-thumbnails empty-thumbnails" style={{ height: '160px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                    <div style={{ backgroundColor: '#f0f0f0', borderRadius: '4px', padding: '8px', fontSize: '0.9rem' }}>No thumbnails</div>
-                                  </div>
-                                )}
-                                <div className="playlist-info">
-                                  {playlist.playlist_owner_name && (
-                                    <p>Owner: {playlist.playlist_owner_name}</p>
-                                  )}
-                                  <p>Permission: {playlist.permission}</p>
-                                  {playlist.description && <p>{playlist.description}</p>}
-                                  {playlist.playlist_items && <p>Videos: {playlist.playlist_items.length}</p>}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Videos in Group Section */}
-                    {group.videos && group.videos.length > 0 && (
-                      <div>
-                        <h3>Videos</h3>
-                        <div className="content-grid group-videos-grid">
-                          {group.videos.map(video => {                            // Format video for consistent handling
-                            const videoObj = {
-                              video_id: video.video_id,
-                              external_id: video.youtube_id,
-                              video_name: video.name,
-                              subject: video.description,
-                              group: video.description,
-                              length: video.length,
-                              uploadby: video.upload_by
-                            };
-
-                            return (
-                              <div
-                                className="video-card"
-                                key={video.video_id}
-                                onClick={() => handleVideoSelect(videoObj)}
-                              >
-                                <h4>{video.name}</h4>
-                                <img src={`https://img.youtube.com/vi/${video.youtube_id}/hqdefault.jpg`} alt={video.description} />
-                                <div className="video-info">
-                                  <h5>Subject: {video.description}</h5>
-                                  <small>Length: {video.length}</small>
-                                  {video.upload_by && <small>Uploaded by: {video.upload_by}</small>}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {group.playlists.length === 0 && group.videos.length === 0 && (
-                      <div className="empty-section-message">
-                        No items in this group yet.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* My Playlists Section */}
-            {!isGuestMode && (
-              <div className="dashboard-section">
-                <div className="section-header">
-                  <h2 onClick={() => toggleSection('myPlaylists')} className="collapsible-header">
-                    My Playlists
-                    <span className={`arrow ${expandedSections.myPlaylists ? 'expanded' : ''}`}>▼</span>
-                  </h2>
-                </div>
-                <div className={`collapsible-content ${expandedSections.myPlaylists ? 'expanded' : ''}`}>
-                  <div className="content-grid my-playlists-grid">
-                    {myPlaylists.map(playlist => (
-                      <div
-                        className="playlist-card"
-                        key={playlist.playlist_id}
-                        onClick={() => handlePlaylistClick(playlist)}
-                      >
-                        <h4>{playlist.playlist_name}</h4>
-                        <FavoritesStar
-                          playlist={playlist}
-                          onToggle={() => setForceUpdate(prev => !prev)}
-                        />
-                        <StackedThumbnails videos={playlist.playlist_items} />
-                        <div className="playlist-info">
-                          <p>Permission: {playlist.playlist_permission}</p>
-                          <p>Videos: {playlist.playlist_items.length}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+        {groups.filter((group) => shownGroups.includes(group.group_name)).map((group) => (
+          <Section key={group.group_id} title={group.group_name === 'favorites' ? 'Favorites' : group.group_name}>
+            {group.playlists.length > 0 && playlistGrid(group.playlists)}
+            {group.videos.length > 0 && videoGrid(group.videos)}
+            {group.playlists.length + group.videos.length === 0 && (
+              <div className="empty-section-message">
+                {group.group_name === 'favorites'
+                  ? 'No favorites yet. Click the star on a playlist to add it here.'
+                  : 'No items in this group yet.'}
               </div>
             )}
+          </Section>
+        ))}
 
-            {/* Public Playlists Section */}
-            <div className="dashboard-section">
-              <div className="section-header">
-                <h2 onClick={() => toggleSection('publicPlaylists')} className="collapsible-header">
-                  Public Playlists
-                  <span className={`arrow ${expandedSections.publicPlaylists ? 'expanded' : ''}`}>▼</span>
-                </h2>
-              </div>
-              <div className={`collapsible-content ${expandedSections.publicPlaylists ? 'expanded' : ''}`}>
-                <div className="content-grid public-playlists-grid">
-                  {otherPlaylists.map(playlist => (
-                    <div
-                      className="playlist-card"
-                      key={playlist.playlist_id}
-                      onClick={() => handlePlaylistClick(playlist)}
-                    >
-                      <h4>{playlist.playlist_name}</h4>
-                      <FavoritesStar
-                        playlist={playlist}
-                        onToggle={() => setForceUpdate(prev => !prev)}
-                      />
-                      <StackedThumbnails videos={playlist.playlist_items} />
-                      <div className="playlist-info">
-                        <p>Owner: {playlist.playlist_owner_name}</p>
-                        <p>Permission: {playlist.playlist_permission}</p>
-                        <p>Videos: {playlist.playlist_items.length}</p>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+        <Section title="Public Playlists">{playlistGrid(data.otherPlaylists)}</Section>
+        <Section title="My Playlists">
+          {data.myPlaylists.length > 0 ? playlistGrid(data.myPlaylists) : (
+            <div className="empty-section-message">
+              You have no playlists.{' '}
+              <button type="button" className="refresh-button" onClick={() => navigate('/create-playlist')}>
+                Create one
+              </button>
             </div>
-
-            {/* My Videos Section */}
-            {!isGuestMode && (
-              <div className="dashboard-section">
-                <div className="section-header">
-                  <h2 onClick={() => toggleSection('myVideos')} className="collapsible-header">
-                    My Videos
-                    <span className={`arrow ${expandedSections.myVideos ? 'expanded' : ''}`}>▼</span>
-                  </h2>
-                </div>
-                <div className={`collapsible-content ${expandedSections.myVideos ? 'expanded' : ''}`}>
-                  <div className="content-grid my-videos-grid">
-                    {myGenericVideos.map(video => (
-                      <div className="video-card" key={video.video_id} onClick={() => handleVideoSelect(video)}>
-                        <h4>{video.video_name}</h4>
-                        <img src={`https://img.youtube.com/vi/${video.video_id}/hqdefault.jpg`} alt={video.group} />
-                        <div className="video-info">
-                          <h5>Subject: {video.group}</h5>
-                          <small>Length: {video.length}</small>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Public Videos Section */}
-            <div className="dashboard-section">
-              <div className="section-header">
-                <h2 onClick={() => toggleSection('publicVideos')} className="collapsible-header">
-                  Public Videos
-                  <span className={`arrow ${expandedSections.publicVideos ? 'expanded' : ''}`}>▼</span>
-                </h2>
-              </div>
-              <div className={`collapsible-content ${expandedSections.publicVideos ? 'expanded' : ''}`}>
-                <div className="content-grid public-videos-grid">
-                  {otherGenericVideos.map(video => (
-                    <div className="video-card" key={video.video_id} onClick={() => handleVideoSelect(video)}>
-                      <h4>{video.video_name}</h4>
-                      <img src={`https://img.youtube.com/vi/${video.video_id}/hqdefault.jpg`} alt={video.group} />
-                      <div className="video-info">
-                        <h5>Subject: {video.group}</h5>
-                        <small>Uploaded by: {video.uploadby}</small><br />
-                        <small>Length: {video.length}</small>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
+          )}
+        </Section>
+        <Section title="My Videos">
+          {data.myVideos.length > 0 ? videoGrid(data.myVideos) : (
+            <div className="empty-section-message">
+              Videos you add without choosing a playlist appear here.{' '}
+              <button type="button" className="refresh-button" onClick={() => navigate('/add-video')}>
+                Add a video
+              </button>
             </div>
-          </>
-        ) : (
-          <>
-            <button className="back-button" onClick={() => setSelectedVideo(null)}>
-              ← Back to Lectures
-            </button>
-            <VideoPlayer
-              mode={mode}
-              lectureInfo={{
-                videoId: selectedVideo.external_id,
-                subject: selectedVideo.subject,
-                videoDuration: selectedVideo.length,
-              }}
-              userInfo={{ name: `${currentUser.first_name} ${currentUser.last_name}`, profile: currentUser.profile }}
-            />
-          </>
+          )}
+        </Section>
+        {data.otherVideos.length > 0 && (
+          <Section title="Public Videos">{videoGrid(data.otherVideos)}</Section>
         )}
       </div>
-      <EyeDebugger enabled={eyeDebuggerOn} />
     </div>
   );
 }

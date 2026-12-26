@@ -75,6 +75,9 @@
 
 /* Remove button for playlist tag */
 .playlist-tag-remove {
+  padding: 0;
+  border: none;
+  color: inherit;
   margin-left: 6px;
   cursor: pointer;
   font-size: 12px;

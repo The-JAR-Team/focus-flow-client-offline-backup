@@ -1,358 +1,135 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
-import { fetchVideoSummary } from '../services/summaryTimelineService';
-import '../styles/SummaryView.css';
-import Spinner from './Spinner';
+import { useCallback, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import useOfflineData from '../hooks/useOfflineData';
+import { parseTimestamp } from '../offline/content';
+import { fetchContentIndex, fetchVideoSummary, hasQuiz } from '../services/contentService';
+import { findVideo } from '../services/libraryService';
 import Navbar from './Navbar';
+import Spinner from './Spinner';
+import '../styles/SummaryView.css';
+
+const TEXT = {
+  English: { back: '← Back to Trivia List', quiz: 'Take the Quiz', watch: 'Watch from here' },
+  Hebrew: { back: 'חזרה לרשימת הסרטונים ←', quiz: 'לחידון', watch: 'צפייה מכאן' },
+};
 
 const SummaryView = () => {
-  const { videoId } = useParams(); // Database video ID from URL
-  const [summary, setSummary] = useState(null);
-  const [language, setLanguage] = useState('English'); // Default language
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const [expandedSubjects, setExpandedSubjects] = useState({});
-  const [externalId, setExternalId] = useState(null); // YouTube ID
-  const [summaryStatus, setSummaryStatus] = useState({ English: 'idle', Hebrew: 'idle' });
-  const pollingRef = useRef(null);
-  const [hasAutoScroll, setHasAutoScroll] = useState(false);  
+  const { videoId } = useParams();
+  const [chosenLanguage, setChosenLanguage] = useState(null);
+  const [openSubjects, setOpenSubjects] = useState([]);
 
-  useEffect(() => {
-    fetchAccessibleVideos();
-    
-    // Cleanup polling interval when component unmounts
-    return () => {
-      if (pollingRef.current) {
-        clearInterval(pollingRef.current);
-      }
-    };
+  const load = useCallback(async () => {
+    const video = await findVideo(videoId);
+    if (!video) throw new Error('This video is not in the offline library.');
+    const [English, Hebrew, contentIndex] = await Promise.all([
+      fetchVideoSummary(video.external_id, 'English'),
+      fetchVideoSummary(video.external_id, 'Hebrew'),
+      fetchContentIndex(),
+    ]);
+    return { video, summaries: { English, Hebrew }, hasQuiz: hasQuiz(contentIndex, video.external_id) };
   }, [videoId]);
-  
-  // When language changes and we already have an external ID, refetch summary
-  useEffect(() => {
-    if (externalId) {
-      fetchSummary(externalId);
-    }
-  }, [language]);
-  const fetchAccessibleVideos = async () => {
-    setLoading(true);
-    try {
-      // Offline: read from local accessible JSON
-  const res = await fetch(`${import.meta.env.BASE_URL}offline/accessible..json`, { cache: 'no-store' });
-      if (!res.ok) throw new Error('Failed to load offline accessible list');
-      const data = await res.json();
-      if (data && data.playlists) {
-        // Try to interpret param as either DB video_id or YouTube id
-        let foundExternalId = null;
-        const vidParam = String(videoId);
-        for (const playlist of data.playlists) {
-          for (const item of playlist.playlist_items) {
-            if (
-              String(item.video_id) === vidParam || // DB id match
-              String(item.external_id) === vidParam // Already a YT id
-            ) {
-              foundExternalId = item.external_id;
-              break;
-            }
-          }
-          if (foundExternalId) break;
-        }
+  const { data, error, isLoading, retry } = useOfflineData(load);
 
-        if (foundExternalId) {
-          setExternalId(foundExternalId);
-          await checkBothLanguages(foundExternalId);
-          fetchSummary(foundExternalId);
-        } else {
-          setError(`Could not find external ID for video: ${videoId}`);
-          setLoading(false);
-        }
-      } else {
-        setError('Offline accessible data missing');
-        setLoading(false);
-      }
-    } catch (err) {
-      console.error('Error loading offline accessible videos:', err);
-      setError(`Error: ${err.message || 'Unknown error occurred'}`);
-      setLoading(false);
-    }
-  };
-
-  const fetchSummary = async (videoExternalId) => {
-    setLoading(true);
-    setError(null);
-    const currentLang = language;
-    try {
-      const data = await fetchVideoSummary(videoExternalId, currentLang);
-      // Normalize shape: expect { summary: { Subject: [...] } }
-      const normalized = data;
-      setSummary(normalized);
-      // Initialize collapsed map
-      const initialExpanded = {};
-      if (normalized.summary && normalized.summary.Subject) {
-        normalized.summary.Subject.forEach((_, idx) => {
-          initialExpanded[idx] = false;
-        });
-      }
-      setExpandedSubjects(initialExpanded);
-      setSummaryStatus(prev => ({ ...prev, [currentLang]: 'success' }));
-    } catch (err) {
-      console.error(`Offline summary not available for ${currentLang}:`, err);
-      setSummaryStatus(prev => ({ ...prev, [currentLang]: 'failed' }));
-      setError(`No offline summary found for ${currentLang}.`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const checkBothLanguages = async (videoExternalId) => {
-    // Offline: just try fetching headers to see if files exist
-    // English
-    try {
-      await fetchVideoSummary(videoExternalId, 'English');
-      setSummaryStatus(prev => ({ ...prev, English: 'success' }));
-    } catch {
-      setSummaryStatus(prev => ({ ...prev, English: 'failed' }));
-    }
-    // Hebrew
-    try {
-      await fetchVideoSummary(videoExternalId, 'Hebrew');
-      setSummaryStatus(prev => ({ ...prev, Hebrew: 'success' }));
-    } catch {
-      setSummaryStatus(prev => ({ ...prev, Hebrew: 'failed' }));
-    }
-  };
-
-  const toggleSubject = (index) => {
-    setExpandedSubjects(prev => ({
-      ...prev,
-      [index]: !prev[index]
-    }));
-  };
-
-  const formatTime = (timeString) => {
-    // Offline summary already provides formatted times
-    return timeString;
-  };
-
-  if (loading) {
+  if (isLoading || error) {
     return (
       <>
-        <div style={{ padding: '20px' }}>
-          <Navbar />
-        </div>
-        <div className="summary-container">
-          <Spinner />
-          <p className="loading-text">
-            {externalId ? `Loading ${language} summary...` : 'Finding video data...'}
-          </p>
-          
-      {externalId && summaryStatus[language] === 'pending' && (
-            <div className="language-loading-status">
-              <p>
-                <strong>{language} summary is being generated.</strong>
-                
-              </p>
-              <div className="loading-progress">
-                <div 
-                  className="loading-progress-bar" 
-                  style={{ width: '70%' }} 
-                />
-              </div>
-              
-              {/* Show language buttons if at least one language is available */}
-        {(summaryStatus.English === 'success' || summaryStatus.Hebrew === 'success') && (
-                <div style={{ marginTop: '20px' }}>
-                  <p>Try another available language:</p>
-                  <button 
-                    className={`lang-btn ${language === 'English' ? 'active' : ''} ${summaryStatus.English === 'pending' ? 'pending' : ''}`}
-                    onClick={() => setLanguage('English')}
-                    disabled={summaryStatus.English === 'idle' || summaryStatus.English === 'pending'}
-                  >
-                    English
-                  </button>
-                  
-                  <button 
-                    className={`lang-btn ${language === 'Hebrew' ? 'active' : ''} ${summaryStatus.Hebrew === 'pending' ? 'pending' : ''}`}
-                    onClick={() => setLanguage('Hebrew')}
-                    disabled={summaryStatus.Hebrew === 'idle' || summaryStatus.Hebrew === 'pending'}
-                  >
-                    Hebrew
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
+        <div style={{ padding: '20px' }}><Navbar /></div>
+        <div className={`summary-container ${error ? 'error' : ''}`}>
+          {error ? (
+            <>
+              <h2>Error Loading Summary</h2>
+              <p>{error.message}</p>
+              <button type="button" className="retry-button" onClick={retry}>Retry</button>
+            </>
+          ) : <Spinner message="Loading summary..." />}
         </div>
       </>
     );
   }
 
-  if (error) {
-    return (
-      <>
-        <div style={{ padding: '20px' }}>
-          <Navbar />
-        </div>
-        <div className="summary-container error">
-          <h2>Error Loading Summary</h2>
-          <p>{error}</p>
-          <button 
-            className="retry-button" 
-            onClick={() => externalId ? fetchSummary(externalId) : fetchAccessibleVideos()}
-          >
-            Retry
-          </button>
-        </div>
-      </>
-    );
-  }
+  const { video, summaries } = data;
+  const language = chosenLanguage || (summaries.English || !summaries.Hebrew ? 'English' : 'Hebrew');
+  const subjects = summaries[language]?.summary.Subject || [];
+  const text = TEXT[language];
 
-  if (!summary || !summary.summary || !summary.summary.Subject) {
-    return (
-      <>
-        <div style={{ padding: '20px' }}>
-          <Navbar />
-        </div>
-        <div className="summary-container error">
-          <h2>No Summary Available</h2>
-          <p>There is no summary available for this video in {language}.</p>
-          
-          <div className="language-loading-status">{summaryStatus.English === 'pending' && (
-              <p>
-                <strong>English summary is being generated.</strong> 
-                Check #{checkCount.English} - This may take a few minutes.
-              </p>
-            )}
-      {summaryStatus.Hebrew === 'pending' && (
-              <p>
-                <strong>Hebrew summary is being generated.</strong>
-        This may take a few minutes.
-              </p>
-            )}
-            
-            {(summaryStatus.English === 'pending' || summaryStatus.Hebrew === 'pending') && (
-              <div className="loading-progress">
-                <div 
-                  className="loading-progress-bar" 
-                  style={{ width: '70%' }} 
-                />
-              </div>
-            )}
-          </div>
-          
-          <div style={{ margin: '20px 0', textAlign: 'center' }}>
-            <button 
-              className={`lang-btn ${language === 'English' ? 'active' : ''} ${summaryStatus.English === 'pending' ? 'pending' : ''}`}
-              onClick={() => setLanguage('English')}
-              disabled={summaryStatus.English === 'idle'}
-            >
-              English {summaryStatus.English === 'pending' && '(Generating...)'}
-            </button>
-            
-            <button 
-              className={`lang-btn ${language === 'Hebrew' ? 'active' : ''} ${summaryStatus.Hebrew === 'pending' ? 'pending' : ''}`}
-              onClick={() => setLanguage('Hebrew')}
-              disabled={summaryStatus.Hebrew === 'idle'}
-            >
-              Hebrew {summaryStatus.Hebrew === 'pending' && '(Generating...)'}
-            </button>
-          </div>
-        </div>
-      </>
-    );
-  }
-    return (
+  const toggle = (index) => setOpenSubjects((open) =>
+    (open.includes(index) ? open.filter((other) => other !== index) : [...open, index]));
+
+  const timeLink = (from, to) => (
+    <Link
+      to={`/video/${video.external_id}?t=${parseTimestamp(from) || 0}`}
+      title={text.watch}
+      onClick={(e) => e.stopPropagation()}
+    >
+      {from} - {to}
+    </Link>
+  );
+
+  return (
     <>
-      <div style={{ padding: '20px' }}>
-        <Navbar />
-      </div>
+      <div style={{ padding: '20px' }}><Navbar /></div>
       <div className="summary-container" dir={language === 'Hebrew' ? 'rtl' : 'ltr'}>
         <div className="summary-header">
           <div className="header-left">
-            <h2>Video Summary</h2>
+            <h2>{video.video_name}</h2>
             <div className="navigation-links">
-
-                            <Link 
-                to="/trivia" 
-                className="back-to-trivia-list"
-                onClick={() => {
-                  // Store current video ID to scroll to it when returning to the list
-                  localStorage.setItem('lastViewedVideoId', videoId);
-                }}
-              >
-                {language === 'Hebrew' ? 'חזרה לרשימת הסרטונים ←' : '← Back to Trivia List'}
-              </Link>
-              
-              <Link to={`/trivia/${videoId}`} className="back-to-trivia">
-                {language === 'Hebrew' ? 'חזרה לחידון ←' : '← Back to Quiz'}
-              </Link>
-
+              <Link to="/trivia" state={{ lastViewed: video.external_id }} className="back-to-trivia-list">{text.back}</Link>
+              {data.hasQuiz && <Link to={`/trivia/${video.external_id}`} className="back-to-trivia">{text.quiz}</Link>}
             </div>
-          </div><div className="language-selector">
+          </div>
+          <div className="language-selector">
             <div className="language-buttons">
-              <button 
-                className={`lang-btn ${language === 'English' ? 'active' : ''} ${summaryStatus.English === 'pending' ? 'pending' : ''}`}
-                onClick={() => setLanguage('English')}
-                disabled={summaryStatus.English !== 'success'}
-              >
-                English
-                {summaryStatus.English === 'pending' && ' (Generating...)'}
-              </button>
-              
-              <button 
-                className={`lang-btn ${language === 'Hebrew' ? 'active' : ''} ${summaryStatus.Hebrew === 'pending' ? 'pending' : ''}`}
-                onClick={() => setLanguage('Hebrew')}
-                disabled={summaryStatus.Hebrew !== 'success'}
-              >
-                עברית
-                {summaryStatus.Hebrew === 'pending' && ' (בתהליך יצירה...)'}
-              </button>
+              {[['English', 'English'], ['Hebrew', 'עברית']].map(([lang, label]) => (
+                <button
+                  key={lang}
+                  type="button"
+                  className={`lang-btn ${language === lang ? 'active' : ''} ${summaries[lang] ? '' : 'disabled'}`}
+                  onClick={() => setChosenLanguage(lang)}
+                  disabled={!summaries[lang]}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
           </div>
         </div>
 
+        {subjects.length === 0 && <p>There is no summary for this video yet.</p>}
         <div className="summary-content">
-          {summary.summary.Subject.map((subject, index) => (
-            <div className="subject-card" key={index}>
-              <div 
-                className="subject-header" 
-                onClick={() => toggleSubject(index)}
-              >
-                <h3>{subject.subject_title}</h3>
-                <span className="time-range">
-                  {formatTime(subject.subject_start_time)} - {formatTime(subject.subject_end_time)}
-                </span>
-                <span className={`expand-icon ${expandedSubjects[index] ? 'expanded' : ''}`}>
-                  {expandedSubjects[index] ? '▼' : '►'}
-                </span>
-              </div>
-              
-              <div className="subject-overall-summary">
-                <p>{subject.subject_overall_summary}</p>
-              </div>
-
-              {expandedSubjects[index] && (
-                <div className="subject-details">
-                  <p className="subject-description">{subject.description}</p>
-                  
-                  {subject.sub_summaries.map((subSummary, subIndex) => (
-                    <div className="sub-summary" key={subIndex}>
-                      {subSummary.properties.map((prop, propIndex) => (
-                        <div className="summary-point" key={propIndex}>
-                          <div className="time-stamp">
-                            {formatTime(prop.source_start_time)} - {formatTime(prop.source_end_time)}
-                          </div>
-                          <div className="summary-text">
-                            {prop.summary_text}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ))}
+          {subjects.map((subject, index) => {
+            const isOpen = openSubjects.includes(index);
+            return (
+              <div className="subject-card" key={index}>
+                <div className="subject-header" onClick={() => toggle(index)}>
+                  <h3>{subject.subject_title}</h3>
+                  <span className="time-range">
+                    {timeLink(subject.subject_start_time, subject.subject_end_time)}
+                  </span>
+                  <button type="button" className={`expand-icon ${isOpen ? 'expanded' : ''}`} aria-expanded={isOpen} aria-label={subject.subject_title}>
+                    {isOpen ? '▼' : '►'}
+                  </button>
                 </div>
-              )}
-            </div>
-          ))}
+                <div className="subject-overall-summary"><p>{subject.subject_overall_summary}</p></div>
+                {isOpen && (
+                  <div className="subject-details">
+                    {subject.description && <p className="subject-description">{subject.description}</p>}
+                    {(subject.sub_summaries || []).map((group, groupIndex) => (
+                      <div className="sub-summary" key={groupIndex}>
+                        {(group.properties || []).map((point, pointIndex) => (
+                          <div className="summary-point" key={pointIndex}>
+                            <div className="time-stamp">
+                              {timeLink(point.source_start_time, point.source_end_time)}
+                            </div>
+                            <div className="summary-text">{point.summary_text}</div>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
       </div>
     </>
