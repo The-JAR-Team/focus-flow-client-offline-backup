@@ -1,33 +1,61 @@
-import React from 'react';
-import { useNavigate, Link } from 'react-router-dom';
-import '../styles/Navbar.css';
-import { useDispatch } from 'react-redux'; 
-import { persistor } from '../redux/store';
+import { useState } from 'react';
+import {
+  Menu, Moon, Plus, Sun, UserRound, X,
+} from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import useTheme from '../hooks/useTheme';
+
+const LINKS = [
+  ['/dashboard', 'Dashboard'],
+  ['/trivia', 'Quizzes & summaries'],
+  ['/groups', 'Groups'],
+];
+
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+  const other = theme === 'dark' ? 'light' : 'dark';
+  const label = `Switch to ${other} mode`;
+  return (
+    <button type="button" className="icon-button" onClick={() => setTheme(other)} aria-label={label} title={label}>
+      {theme === 'dark' ? <Sun aria-hidden /> : <Moon aria-hidden />}
+    </button>
+  );
+}
 
 function Navbar() {
-  const navigate = useNavigate();
-  const dispatch = useDispatch();
+  const [isOpen, setIsOpen] = useState(false); // only matters on small screens
+  const close = () => setIsOpen(false);
+  return (
+    <header className="navbar">
+      <nav className="navbar-inner" aria-label="Main">
+        <Link to="/dashboard" className="brand" onClick={close}>Focus Flow</Link>
 
-  const handleLogout = async () => {
-    // Offline: simply clear local state and go to dashboard
-    dispatch({ type: 'user/logoutUser' });
-    await persistor.purge();
-    navigate('/dashboard');
-  };
+        <div className={`navbar-links ${isOpen ? 'open' : ''}`} id="navbar-links">
+          {LINKS.map(([path, label]) => (
+            <NavLink key={path} to={path} onClick={close}>{label}</NavLink>
+          ))}
+          <NavLink to="/add-video" className="add-video" onClick={close}>
+            <Plus aria-hidden />
+            Add video
+          </NavLink>
+        </div>
 
-  return (    <nav className="navbar">      <div className="navbar-left">
-        <Link to="/dashboard" className="navbar-brand">Focus Flow</Link>
-        <button className="nav-button" onClick={() => navigate('/dashboard')}>Dashboard</button>
-        <button className="nav-button" onClick={() => navigate('/groups')}>Groups</button>
-        <button className="nav-button" onClick={() => navigate('/add-video')}>Add Video</button>
-        <button className="nav-button" onClick={() => navigate('/create-playlist')}>Create Playlist</button>
-        <button className="nav-button" onClick={() => navigate('/trivia')}>Trivia/Summaries</button>
-      </div>
-      <div className="navbar-right">
-        <button className="nav-button account-button" onClick={() => navigate('/my-account')}>My Account</button>
-        <button className="logout-button" onClick={handleLogout}>Logout</button>
-      </div>
-    </nav>
+        <ThemeToggle />
+        <NavLink to="/my-account" className="icon-button" onClick={close} aria-label="My account" title="My account">
+          <UserRound aria-hidden />
+        </NavLink>
+        <button
+          type="button"
+          className="icon-button navbar-menu"
+          onClick={() => setIsOpen(!isOpen)}
+          aria-expanded={isOpen}
+          aria-controls="navbar-links"
+          aria-label="Menu"
+        >
+          {isOpen ? <X aria-hidden /> : <Menu aria-hidden />}
+        </button>
+      </nav>
+    </header>
   );
 }
 
